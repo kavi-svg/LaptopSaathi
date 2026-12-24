@@ -211,7 +211,7 @@ div[data-testid="stMetric"] { background:white; border:1px solid #e8edf1; paddin
 with st.sidebar:
     st.markdown("## 💻 LaptopSaathi")
     st.caption("Your friendly laptop decision companion")
-    page = st.radio("Explore", ["Home", "Find laptops", "Compare", "Ask Bittu", "Reviews", "Price alerts", "My dashboard"], label_visibility="collapsed")
+    page = st.radio("Explore", ["Home", "Shop", "Compare", "Ask Bittu", "Reviews", "Price alerts", "My dashboard"], label_visibility="collapsed")
     st.divider()
     user = st.session_state.get("user")
     if user:
@@ -278,14 +278,24 @@ if page == "Home":
                         st.caption(f"**Trade-off:** {tradeoff}")
                         if st.button("View details",key=f"bittu_pick_{int(p['id'])}",use_container_width=True):
                             st.session_state["selected_product"] = int(p["id"])
-                            st.session_state["page_jump"] = "Find laptops"
+                            st.rerun()
+            selected_id = st.session_state.get("selected_product")
+            if selected_id:
+                selected = next((item for item in PRODUCTS if item["id"] == selected_id), None)
+                if selected:
+                    with st.container(border=True):
+                        st.markdown(f"#### More about {selected['brand']} {selected['model']}")
+                        st.write(f"{selected['cpu']} · {selected['ram']} GB RAM · {selected['storage']} GB SSD · {selected['gpu']}")
+                        st.caption(f"{selected['display']} · {selected['weight']} kg · {selected['purpose']}")
+                        if st.button("Close details", key="close_bittu_details"):
+                            st.session_state.pop("selected_product", None)
                             st.rerun()
             st.markdown("""<div class="product-card"><b>Courses to go with it</b><br><span class="small-muted">Python basics · Git & GitHub · Your course's specialist tools</span></div>""",unsafe_allow_html=True)
         else:
             st.warning("Is budget mein catalogue ka exact match nahi mila. Shop section mein filters adjust karke dekho.")
     st.info("Demo catalogue only: prices and ratings are illustrative, not live retailer offers. Please verify the exact model and current price with the seller.")
 
-elif page == "Find laptops":
+elif page == "Shop":
     st.title("Shop by need or brand")
     st.caption("Browse the sample catalogue. Prices are illustrative and may change; verify before buying.")
     needs = [
