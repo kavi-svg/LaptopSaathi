@@ -235,13 +235,16 @@ with h4c:
             st.rerun()
     else:
         try:
-            google_auth_ready=all(st.secrets.get("auth",{}).get(k) for k in ("client_id","client_secret","redirect_uri","cookie_secret","server_metadata_url"))
+            auth_cfg = st.secrets.get("auth", {})
+            google_auth_ready = all(auth_cfg.get(k) for k in ("client_id","client_secret","redirect_uri","cookie_secret","server_metadata_url"))
         except Exception:
-            google_auth_ready=False
+            google_auth_ready = False
         if google_auth_ready:
-            if st.button("Login",key="header_login",use_container_width=True): st.login()
+            if st.button("Continue with Google",key="header_login",use_container_width=True):
+                st.login()
         else:
-            st.caption("Guest mode")
+            st.button("Continue with Google",key="header_login_unconfigured",use_container_width=True,disabled=True)
+            st.caption("Google setup required — see Sign-in setup below.")
 st.markdown("<div style='height:1px;background:#ececec;margin:12px 0'></div>",unsafe_allow_html=True)
 page=st.radio("Main navigation",["Home","Shop","Compare","Ask Bittu","Reviews","Price alerts","My dashboard"],horizontal=True,label_visibility="collapsed",key="main_navigation")
 st.markdown("<div style='height:1px;background:#ececec;margin:10px 0 18px'></div>",unsafe_allow_html=True)
@@ -250,6 +253,10 @@ if page == "Home":
     st.markdown("""<div class="hero"><div class="eyebrow">LAPTOP SHOPPING, MADE SIMPLE</div><h1>Find your next laptop.<br>Without the tech headache.</h1><p>Tell us what you need. Bittu will shortlist laptops that fit your budget, course and everyday work.</p><span class="pill">✓ Picks for your budget</span><span class="pill">✓ Honest pros & cons</span><span class="pill">✓ Easy comparisons</span></div>""", unsafe_allow_html=True)
     st.markdown("""<div class="bittu-wrap"><div class="bittu-bot"><i class="bot-ear left"></i><i class="bot-ear right"></i><i class="bot-eye left"></i><i class="bot-eye right"></i><i class="bot-mouth"></i></div><div class="bittu-copy"><strong>Hey, I'm Bittu 👋</strong><br><span>Pick your course, budget and usage. I'll do the laptop homework for you.</span></div></div>""",unsafe_allow_html=True)
     st.markdown("### Let's find your laptop")
+    with st.expander("Google sign-in setup (owner only)", expanded=False):
+        st.markdown("Google sign-in is ready in the code. To activate it, create a Google OAuth Web application and add these values under **Streamlit Cloud → App settings → Secrets**. Never commit these values to GitHub.")
+        st.code('[auth]\nredirect_uri = "https://YOUR-APP-NAME.streamlit.app/oauth2callback"\ncookie_secret = "GENERATE_A_LONG_RANDOM_SECRET"\nclient_id = "YOUR_GOOGLE_CLIENT_ID"\nclient_secret = "YOUR_GOOGLE_CLIENT_SECRET"\nserver_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"', language="toml")
+        st.caption("The exact deployed app URL must also be added to Google Cloud → OAuth client → Authorized redirect URIs, with /oauth2callback at the end.")
     with st.form("bittu_finder"):
         course = st.selectbox("Your course", ["B.Tech CSE / Programming", "AI / Data Science", "BCA / MCA", "Other Engineering", "Gaming", "Video editing", "Graphic / UI design", "Animation / 3D", "Architecture / CAD", "Commerce / CA", "MBA", "Medical", "Law", "Arts / Humanities", "School student", "Content creation", "Office work", "Other"])
         budget_label = st.selectbox("Your budget", ["Under ₹20,000", "₹20,000–30,000", "₹30,000–45,000", "₹45,000–60,000", "₹60,000–80,000", "₹80,000–1,00,000", "₹1,00,000–1,50,000", "₹1,50,000–2,00,000", "Above ₹2,00,000"])
@@ -328,11 +335,31 @@ elif page == "Shop":
                 st.caption(" · ".join(names[:3]))
     st.markdown("### Laptop catalogue")
     brands = ["All brands"] + sorted({p["brand"] for p in PRODUCTS})
-    c1,c2 = st.columns(2)
+    cpu_types = ["Any processor"] + sorted({("AMD" if "Ryzen" in p["cpu"] else "Apple" if "Apple" in p["cpu"] else "Intel") for p in PRODUCTS})
+    ram_options = ["Any RAM", "8 GB or more", "16 GB or more"]
+    gpu_options = ["Any graphics", "Dedicated GPU", "Integrated graphics"]
+    purpose_options = ["Any use"] + sorted({p["purpose"] for p in PRODUCTS})
+    c1,c2,c3 = st.columns(3)
     with c1: chosen_brand = st.selectbox("Brand",brands)
     with c2: max_price = st.slider("Maximum price",MIN_BUDGET,150000,90000,step=5000,format="₹%d")
+    with c3: chosen_cpu = st.selectbox("Processor brand",cpu_types)
+    c4,c5,c6 = st.columns(3)
+    with c4: chosen_ram = st.selectbox("Memory",ram_options)
+    with c5: chosen_gpu = st.selectbox("Graphics",gpu_options)
+    with c6: chosen_purpose = st.selectbox("Best for",purpose_options)
     query=st.session_state.get("global_search","").strip().lower()
-    visible = [p for p in PRODUCTS if (chosen_brand == "All brands" or p["brand"] == chosen_brand) and p["price"] <= max_price and (not query or query in " ".join([p["brand"],p["model"],p["cpu"],p["gpu"],p["purpose"],p["description"]]).lower())]
+    def matches_filters(p):
+        cpu_brand = "AMD" if "Ryzen" in p["cpu"] else "Apple" if "Apple" in p["cpu"] else "Intel"
+        return (
+            (chosen_brand == "All brands" or p["brand"] == chosen_brand)
+            and p["price"] <= max_price
+            and (chosen_cpu == "Any processor" or cpu_brand == chosen_cpu)
+            and (chosen_ram == "Any RAM" or (p["ram"] >= (16 if chosen_ram == "16 GB or more" else 8)))
+            and (chosen_gpu == "Any graphics" or (("NVIDIA" in p["gpu"]) == (chosen_gpu == "Dedicated GPU")))
+            and (chosen_purpose == "Any use" or p["purpose"] == chosen_purpose)
+            and (not query or query in " ".join([p["brand"],p["model"],p["cpu"],p["gpu"],p["purpose"],p["description"]]).lower())
+        )
+    visible = [p for p in PRODUCTS if matches_filters(p)]
     for start_i in range(0,len(visible),2):
         pair = st.columns(2)
         for col,p in zip(pair,visible[start_i:start_i+2]):
@@ -344,6 +371,20 @@ elif page == "Shop":
                     st.caption(f"**Graphics:** {p['gpu']} · **Display:** {p['display']}")
                     st.caption(f"**Use:** {p['purpose']} · ⭐ {p['rating']}")
                     st.write(p["description"])
+                    if st.button("Full specifications",key=f"shop_details_{p['id']}",use_container_width=True):
+                        st.session_state["detail_product_id"] = p["id"]
+                    if st.session_state.get("detail_product_id") == p["id"]:
+                        with st.container(border=True):
+                            st.markdown("**Detailed specification sheet**")
+                            detail_rows = {
+                                "Processor": p["cpu"], "Memory": f"{p['ram']} GB RAM",
+                                "Storage": f"{p['storage']} GB SSD", "Graphics": p["gpu"],
+                                "Display": p["display"], "Weight": f"{p['weight']} kg",
+                                "Intended use": p["purpose"], "Catalogue rating": f"{p['rating']}/5 (demo)",
+                                "Price status": "Illustrative demo price — not a live offer",
+                                "Battery / panel brightness / colour gamut / warranty": "Not verified in this starter catalogue"
+                            }
+                            st.table(pd.DataFrame(list(detail_rows.items()),columns=["Specification","Details"]))
                     if st.button("Save laptop ♡",key=f"shop_save_{p['id']}",disabled=not bool(st.session_state.get("user")),use_container_width=True):
                         with connect() as con:
                             con.execute("INSERT OR IGNORE INTO saved(user_id,product_id) VALUES(?,?)",(st.session_state.user["id"],p["id"]))
@@ -353,15 +394,16 @@ elif page == "Shop":
 
 elif page == "Compare":
     st.title("Compare laptops")
-    st.write("Choose up to three products to see their trade-offs together.")
+    st.write("Choose up to four products to see their trade-offs together.")
     options = {f"{p['brand']} {p['model']} — {money(p['price'])}": p["id"] for p in PRODUCTS}
-    selected = st.multiselect("Select products", list(options), max_selections=3)
+    selected = st.multiselect("Select products", list(options), max_selections=4)
     chosen = [p for p in PRODUCTS if p["id"] in [options[s] for s in selected]]
     if chosen:
         compare = pd.DataFrame([{k: p[k] for k in ["brand","model","price","cpu","ram","storage","gpu","display","weight","purpose","rating"]} for p in chosen]).set_index(["brand","model"]).T
         compare.loc["price"] = [money(p["price"]) for p in chosen]
         st.dataframe(compare, use_container_width=True)
         st.caption("Tip: choose based on your real workload, upgradeability, warranty and verified seller price—not just the highest specification.")
+        st.warning("Battery life, display quality, upgradeability and seller prices are not verified in this demo catalogue. Confirm the exact configuration with the seller before purchase.")
     else:
         st.info("Pick two or three laptops to compare.")
 
