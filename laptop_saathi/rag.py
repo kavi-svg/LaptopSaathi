@@ -1,7 +1,8 @@
-"""Retrieval-augmented Bittu assistant with ChromaDB and optional LLM providers.
+"""Bittu: retrieval-augmented AI assistant for LaptopSaathi.
 
-The app deliberately falls back to transparent local retrieval when ChromaDB or a
-provider is unavailable. Never treat demo catalogue prices as live offers.
+Retrieves relevant catalogue/knowledge passages first, then optionally calls a
+configured hosted or local LLM. Secrets are read from environment variables or
+Streamlit Community Cloud secrets; never store keys in source code.
 """
 from __future__ import annotations
 
@@ -12,6 +13,47 @@ from typing import Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROMA_DIR = ROOT / ".chroma"
+
+
+def _setting(name: str, default: str = "") -> str:
+    value = os.getenv(name)
+    if value:
+        return value.strip()
+    try:
+        import streamlit as st
+        value = st.secrets.get(name, "")
+        if not value:
+            value = st.secrets.get("bittu", {}).get(name, "")
+        if value:
+            return str(value).strip()
+    except Exception:
+        pass
+    return default
+
+
+def provider_config() -> dict[str, str]:
+    provider = _setting("LLM_PROVIDER", "none").lower()
+    defaults = {
+        "openai": "gpt-4o-mini",
+        "gemini": "gemini-2.5-flash",
+        "anthropic": "claude-3-5-haiku-latest",
+        "ollama": "llama3.1",
+    }
+    return {
+        "provider": provider,
+        "model": _setting("LLM_MODEL", defaults.get(provider, "")),
+        "api_key": _setting("LLM_API_KEY"),
+        "base_url": _setting("LLM_BASE_URL"),
+    }
+
+
+def ai_is_configured() -> bool:
+    cfg = provider_config()
+    if cfg["provider"] in ("", "none", "local"):
+        return False
+    if cfg["provider"] == "ollama":
+        return bool(cfg["base_url"] or "http://localhost:11434/v1")
+    return bool(cfg["api_key"])
 
 
 def _lexical_retrieve(query: str, documents: list[str], limit: int = 5) -> list[str]:
@@ -38,7 +80,6 @@ def retrieve(query: str, documents: Iterable[str], limit: int = 5) -> list[str]:
             name="laptopsaathi_knowledge",
             metadata={"description": "LaptopSaathi catalogue and buying guide"},
         )
-        # Rebuild this small local collection when the document set changes.
         ids = [f"doc-{i}" for i in range(len(docs))]
         existing = collection.get()
         if existing.get("ids") != ids or existing.get("documents") != docs:
@@ -50,87 +91,119 @@ def retrieve(query: str, documents: Iterable[str], limit: int = 5) -> list[str]:
         if found:
             return found
     except Exception:
-        # First-run model download, optional dependency, or local DB issues should
-        # not make the core shopping assistant unusable.
+        # Keep Bittu available if the optional vector store/model cannot initialize.
         pass
     return _lexical_retrieve(query, docs, limit)
 
 
-def _generate_with_provider(question: str, context: list[str]) -> str | None:
-    provider = os.getenv("LLM_PROVIDER", "none").strip().lower()
+def _generate_with_provider(
+    question: str,
+    context: list[str],
+    chat_history: list[dict[str, str]] | None = None,
+) -> str | None:
+    cfg = provider_config()
+    provider, model, api_key, base_url = (
+        cfg["provider"], cfg["model"], cfg["api_key"], cfg["base_url"]
+    )
     if provider in ("", "none", "local"):
         return None
-    model = os.getenv("LLM_MODEL", "").strip()
-    api_key = os.getenv("LLM_API_KEY", "").strip()
-    base_url = os.getenv("LLM_BASE_URL", "").strip()
+
+    history_text = ""
+    if chat_history:
+        safe_history = chat_history[-8:]
+        history_text = "\n".join(
+            f"{'User' if item.get('role') == 'user' else 'Bittu'}: {item.get('content', '')[:1200]}"
+            for item in safe_history
+            if item.get("role") in ("user", "assistant")
+        )
+
     prompt = (
-        "You are Bittu, LaptopSaathi's careful laptop-buying assistant. "
-        "Answer only from the supplied context. If context does not contain an answer, "
-        "say so and ask a useful follow-up. Do not invent specifications, reviews, "
-        "availability, or current prices. Clearly identify demo prices as illustrative. "
-        "Use simple, friendly language.\n\n"
-        f"CONTEXT:\n{chr(10).join('- ' + item for item in context)}\n\n"
-        f"USER QUESTION: {question}"
+        "You are Bittu, LaptopSaathi's friendly and careful AI laptop-buying assistant. "
+        "Speak in clear, simple language; use Hinglish if the user does. "
+        "Use the retrieved context as your source of truth. Do not invent laptop models, "
+        "specifications, ratings, reviews, stock, warranty terms or current prices. "
+        "Catalogue prices are illustrative demo prices, never live retailer quotes. "
+        "If the context is insufficient, say what is missing and ask one focused question. "
+        "Explain trade-offs and give a reason for each recommendation. "
+        "Do not claim to have checked the internet or a retailer.\n\n"
+        f"RECENT CHAT:\n{history_text or '(No previous messages)'}\n\n"
+        f"RETRIEVED LAPTOPSAATHI KNOWLEDGE:\n"
+        f"{chr(10).join('- ' + item for item in context)}\n\n"
+        f"CURRENT USER QUESTION: {question}\n\n"
+        "Answer helpfully and directly. When recommending, state the matching evidence "
+        "and any important limitation."
     )
+
     if provider in ("openai", "ollama"):
         from openai import OpenAI
-        client_args = {}
-        if api_key:
-            client_args["api_key"] = api_key
-        elif provider == "ollama":
-            client_args["api_key"] = "ollama"
+        client_args = {"api_key": api_key or ("ollama" if provider == "ollama" else "")}
         if base_url:
             client_args["base_url"] = base_url
         elif provider == "ollama":
             client_args["base_url"] = "http://localhost:11434/v1"
         client = OpenAI(**client_args)
         response = client.chat.completions.create(
-            model=model or ("llama3.1" if provider == "ollama" else "gpt-4o-mini"),
+            model=model,
             messages=[{"role": "user", "content": prompt}],
-            temperature=0.2,
+            temperature=0.25,
         )
         return response.choices[0].message.content or None
+
     if provider == "gemini":
-        import google.generativeai as genai
-        if not api_key:
-            raise ValueError("Set LLM_API_KEY to use Gemini.")
-        genai.configure(api_key=api_key)
-        client = genai.GenerativeModel(model or "gemini-1.5-flash")
-        return client.generate_content(prompt).text
+        from google import genai
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(model=model, contents=prompt)
+        return response.text or None
+
     if provider == "anthropic":
         import anthropic
-        if not api_key:
-            raise ValueError("Set LLM_API_KEY to use Anthropic.")
         client = anthropic.Anthropic(api_key=api_key)
         response = client.messages.create(
-            model=model or "claude-3-5-haiku-latest",
-            max_tokens=700,
+            model=model,
+            max_tokens=900,
+            temperature=0.25,
             messages=[{"role": "user", "content": prompt}],
         )
-        return "".join(block.text for block in response.content if getattr(block, "type", "") == "text")
-    raise ValueError(f"Unsupported LLM_PROVIDER: {provider}")
+        return "".join(
+            block.text for block in response.content
+            if getattr(block, "type", "") == "text"
+        )
+
+    raise ValueError(
+        f"Unsupported LLM_PROVIDER '{provider}'. Choose openai, gemini, anthropic, ollama or none."
+    )
 
 
-def answer(question: str, documents: Iterable[str]) -> str:
+def answer(
+    question: str,
+    documents: Iterable[str],
+    chat_history: list[dict[str, str]] | None = None,
+) -> str:
     context = retrieve(question, documents)
     if not context:
         return (
             "I couldn't find a useful match in my current catalogue or knowledge base. "
             "Tell me your budget and what you want to use the laptop for."
         )
+
+    cfg = provider_config()
     try:
-        generated = _generate_with_provider(question, context)
+        generated = _generate_with_provider(question, context, chat_history)
         if generated:
             return generated
-    except Exception as exc:
-        # Keep the retrieval-only experience available and disclose provider failure.
-        provider_note = f"\n\n(LLM provider unavailable: {exc.__class__.__name__}; showing retrieved sources.)"
-    else:
         provider_note = ""
+        if cfg["provider"] not in ("", "none", "local"):
+            provider_note = "\n\nAI provider returned an empty response; showing retrieved sources instead."
+    except Exception as exc:
+        provider_note = (
+            f"\n\nAI connection issue ({exc.__class__.__name__}). "
+            "Check your Streamlit Secrets and provider model name; showing retrieved sources for now."
+        )
+
     return (
-        "I found these relevant notes in LaptopSaathi's local knowledge base:\n\n"
+        "I found these relevant notes in LaptopSaathi's knowledge base:\n\n"
         + "\n\n".join(f"• {item}" for item in context)
-        + "\n\nThis is grounded in the local demo catalogue and buying guide, not a live "
+        + "\n\nThis is grounded in the local catalogue and buying guide, not a live "
         "market-price check. Share your budget and workload for a more focused recommendation."
         + provider_note
     )
