@@ -52,7 +52,7 @@ def ai_is_configured() -> bool:
     if cfg["provider"] in ("", "none", "local"):
         return False
     if cfg["provider"] == "ollama":
-        return bool(cfg["base_url"] or "http://localhost:11434/v1")
+        return bool(cfg["base_url"])
     return bool(cfg["api_key"])
 
 
