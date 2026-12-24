@@ -175,29 +175,34 @@ except Exception:
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
-:root { --ink:#17243b; --muted:#65738b; --mint:#dff6ed; --peach:#ffe8dc; --lav:#eee8ff; --coral:#ff806d; }
-html, body, [class*="css"] { font-family:'DM Sans',sans-serif; color:var(--ink); }
-.stApp { background:linear-gradient(140deg,#fbfffd 0%,#f7f9ff 55%,#fff8f4 100%); }
-.block-container { padding-top:1.5rem; max-width:1250px; }
-h1,h2,h3 { font-family:'Plus Jakarta Sans',sans-serif; color:#17243b; letter-spacing:-.035em; }
-.hero { background:linear-gradient(110deg,#dff6ed 0%,#f0edff 58%,#ffe8dc 100%); border:1px solid #e8edf1; padding:2.4rem 2.6rem; border-radius:28px; }
-.eyebrow { color:#52627b; text-transform:uppercase; letter-spacing:.13em; font-size:.72rem; font-weight:800; }
-.hero h1 { font-size:clamp(2.2rem,5vw,3.8rem); line-height:1.06; margin:.5rem 0; }
-.hero p { color:#52627b; font-size:1.08rem; max-width:650px; }
-.pill { display:inline-block; background:#fff9; border:1px solid #ffffff; border-radius:99px; padding:.35rem .8rem; font-size:.8rem; font-weight:700; margin:.2rem .2rem .2rem 0; }
-.product-card { background:white; border:1px solid #e8edf1; border-radius:20px; padding:1.1rem; margin-bottom:.7rem; }
-.small-muted { color:#65738b; font-size:.88rem; }
-.bittu-wrap { display:flex; align-items:center; gap:16px; padding:16px 20px; margin:8px 0 18px; border:1px solid #dce7f2; border-radius:22px; background:linear-gradient(115deg,#e9f8ff,#f0edff 65%,#fff0e8); }
-.bittu-bot { width:82px; height:76px; flex:0 0 82px; position:relative; border-radius:25px 25px 22px 22px; background:linear-gradient(145deg,#fff 0%,#cfe7f6 100%); border:3px solid #829bb8; box-shadow:inset -7px -7px 0 #b4cfe4,0 7px 14px #243b5b20; }
-.bittu-bot:before { content:""; position:absolute; width:4px; height:13px; background:#829bb8; left:37px; top:-15px; border-radius:4px; }
-.bittu-bot:after { content:""; position:absolute; width:12px; height:12px; background:#ff8c72; border:3px solid white; border-radius:50%; left:31px; top:-25px; box-shadow:0 0 12px #ff8c72; }
-.bot-eye { position:absolute; top:25px; width:12px; height:15px; border-radius:50%; background:#273b61; box-shadow:0 0 8px #6abfff; }
+@import url('https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap');
+:root { --ink:#2a1f47; --muted:#625879; --mint:#a8ecd0; --peach:#ffd9ec; --lav:#faf6ff; --purple:#3b2a63; }
+html, body, [class*="css"] { font-family:'Patrick Hand',cursive; color:var(--ink); font-size:18px; }
+.stApp { background:repeating-linear-gradient(#faf6ff 0 31px,#e3d6fb 31px 32px); }
+.block-container { padding-top:1.1rem; max-width:1250px; }
+h1,h2,h3 { font-family:'Patrick Hand',cursive; color:#2a1f47; letter-spacing:0; }
+.hero { background:transparent; border:0; padding:1.2rem .2rem; border-radius:0; }
+.eyebrow { color:#6b3fd4; text-transform:uppercase; letter-spacing:.1em; font-size:.85rem; font-weight:700; }
+.hero h1 { font-size:clamp(2.4rem,5vw,3.6rem); line-height:1.02; margin:.35rem 0; }
+.hero p { color:#4a5068; font-size:1.15rem; max-width:650px; }
+.pill { display:inline-block; background:#fff; border:2px solid #3b2a63; border-radius:12px; padding:.35rem .8rem; font-size:.95rem; font-weight:700; margin:.2rem .2rem .2rem 0; box-shadow:2px 2px 0 #3b2a63; }
+.product-card { background:white; border:2px solid #3b2a63; border-radius:20px 12px 22px 14px; padding:1.1rem; margin-bottom:.7rem; box-shadow:4px 4px 0 #3b2a63; }
+.small-muted { color:#625879; font-size:.95rem; }
+.bittu-wrap { display:flex; align-items:center; gap:16px; padding:12px 16px; margin:8px 0 18px; border:2px solid #3b2a63; border-radius:12px 8px 14px 10px; background:#ffd9ec; box-shadow:3px 4px 0 #3b2a63; max-width:650px; transform:rotate(-.5deg); }
+.bittu-bot { width:82px; height:76px; flex:0 0 82px; position:relative; border-radius:25px 25px 22px 22px; background:#d9c8ff; border:3px solid #3b2a63; box-shadow:inset -7px -7px 0 #b9a5ee; }
+.bittu-bot:before { content:""; position:absolute; width:4px; height:13px; background:#3b2a63; left:37px; top:-15px; border-radius:4px; }
+.bittu-bot:after { content:""; position:absolute; width:12px; height:12px; background:#ff8fab; border:3px solid #fff; border-radius:50%; left:31px; top:-25px; box-shadow:0 0 12px #ff8fab; }
+.bot-eye { position:absolute; top:25px; width:12px; height:15px; border-radius:50%; background:#3b2a63; box-shadow:0 0 8px #fff; }
 .bot-eye.left { left:19px; } .bot-eye.right { right:19px; }
-.bot-mouth { position:absolute; left:31px; bottom:14px; width:18px; height:7px; border-bottom:3px solid #56718f; border-radius:0 0 12px 12px; }
-.bot-ear { position:absolute; top:27px; width:8px; height:20px; background:#8eb8d7; border:2px solid #829bb8; border-radius:6px; }
+.bot-mouth { position:absolute; left:31px; bottom:14px; width:18px; height:7px; border-bottom:3px solid #3b2a63; border-radius:0 0 12px 12px; }
+.bot-ear { position:absolute; top:27px; width:8px; height:20px; background:#b9a5ee; border:2px solid #3b2a63; border-radius:6px; }
 .bot-ear.left { left:-9px; } .bot-ear.right { right:-9px; }
-.bittu-copy strong { font-size:1.12rem; color:#17243b; } .bittu-copy span { color:#65738b; font-size:.9rem; }
+.bittu-copy strong { font-size:1.2rem; color:#2a1f47; } .bittu-copy span { color:#4a5068; font-size:1rem; }
+div[data-testid="stButton"]>button { background:#a8ecd0; color:#3b2a63; border:2px solid #3b2a63; border-radius:18px 12px 18px 12px; box-shadow:2px 2px 0 #3b2a63; font-family:'Patrick Hand',cursive; font-size:1rem; }
+div[data-testid="stTextInput"] input, div[data-testid="stSelectbox"]>div, div[data-testid="stNumberInput"] input { border:2px dashed #3b2a63; border-radius:10px; background:#fff; }
+div[data-testid="stMetric"] { background:#fff; border:2px solid #3b2a63; border-radius:16px; box-shadow:3px 3px 0 #3b2a63; }
+div[data-testid="stVerticalBlockBorderWrapper"] { border-color:#3b2a63!important; border-radius:18px!important; box-shadow:3px 3px 0 #3b2a63; background:#fff; }
+
 div[data-testid="stMetric"] { background:white; border:1px solid #e8edf1; padding:1rem; border-radius:16px; }
 .stButton>button { border-radius:12px; font-weight:700; border:1px solid #dbe4e8; }
 </style>
@@ -229,7 +234,7 @@ with st.sidebar:
             st.caption("Google sign-in will appear after OAuth setup.")
 
 if page == "Home":
-    st.markdown("""<div class="hero"><div class="eyebrow">A smarter way to choose</div><h1>Find the laptop<br>that fits your life.</h1><p>Less confusing specs. More confident decisions. Tell us what you need, and let Bittu help you make sense of it.</p><span class="pill">✦ Smart recommendations</span><span class="pill">↔ Easy comparisons</span><span class="pill">◷ Price watch</span><span class="pill">✧ Bittu AI</span></div>""", unsafe_allow_html=True)
+    st.markdown("""<div class="hero"><div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap"><svg class="bittu-bot" style="overflow:visible;width:96px;height:100px;flex:0 0 96px" viewBox="0 0 96 110" role="img" aria-label="Bittu helper robot"><path d="M48 18V6" stroke="#3b2a63" stroke-width="3"/><circle cx="48" cy="6" r="4" fill="#ff8fab"/><rect x="10" y="18" width="76" height="54" rx="22" fill="#d9c8ff" stroke="#3b2a63" stroke-width="3"/><rect x="21" y="29" width="54" height="32" rx="14" fill="#fff" stroke="#3b2a63" stroke-width="2"/><circle cx="36" cy="43" r="5" fill="#3b2a63"/><circle cx="60" cy="43" r="5" fill="#3b2a63"/><path d="M41 52q7 6 14 0" fill="none" stroke="#3b2a63" stroke-width="2.5" stroke-linecap="round"/><rect x="28" y="76" width="40" height="28" rx="12" fill="#ffd9ec" stroke="#3b2a63" stroke-width="3"/></svg><div class="bittu-wrap" style="flex:1"><div class="bittu-copy"><strong>Hi! I'm Bittu.</strong><br><span>Tell me your course, budget and what you'll do. I'll help you find your laptop! ✎</span></div></div></div><h1>Find the right laptop<br>for your course.</h1><p>Answer a few simple questions. Get laptop picks with clear reasons and honest trade-offs.</p><span class="pill">✦ Smart recommendations</span><span class="pill">↔ Easy comparisons</span><span class="pill">◷ Price watch</span><span class="pill">✧ Bittu AI</span></div>""", unsafe_allow_html=True)
     st.write("")
     a,b,c = st.columns(3)
     a.metric("Starting budget", money(MIN_BUDGET), "Affordable options included")
