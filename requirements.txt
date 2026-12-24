@@ -1,4 +1,4 @@
-streamlit[auth]>=1.48,<2
+streamlit[auth]>=1.66,<2
 pandas>=2.1,<4
 python-dotenv>=1.0,<2
 chromadb>=0.5,<2
