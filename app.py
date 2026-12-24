@@ -55,13 +55,16 @@ def connect():
 def init_db():
     with connect() as con:
         con.executescript("""
-        CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE, salt TEXT, password_hash TEXT, created_at TEXT);
+        CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE, salt TEXT, password_hash TEXT, created_at TEXT, email TEXT);
         CREATE TABLE IF NOT EXISTS saved (user_id INTEGER, product_id INTEGER, PRIMARY KEY(user_id, product_id));
         CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY, user_id INTEGER, product_id INTEGER, rating INTEGER, body TEXT, created_at TEXT);
         CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, user_id INTEGER, product_id INTEGER, target_price INTEGER, active INTEGER DEFAULT 1, created_at TEXT, email TEXT);
         CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, product_id INTEGER, price INTEGER, recorded_at TEXT);
         CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY, user_id INTEGER, message TEXT, seen INTEGER DEFAULT 0, created_at TEXT);
         """)
+        user_columns = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
+        if "email" not in user_columns:
+            con.execute("ALTER TABLE users ADD COLUMN email TEXT")
         alert_columns = {row["name"] for row in con.execute("PRAGMA table_info(alerts)").fetchall()}
         if "email" not in alert_columns:
             con.execute("ALTER TABLE alerts ADD COLUMN email TEXT")
@@ -156,6 +159,20 @@ def send_alert_email(recipient: str, product_name: str, target_price: int) -> tu
 st.set_page_config(page_title="LaptopSaathi | Find your fit", page_icon="💻", layout="wide")
 init_db()
 
+# Streamlit-native Google/OpenID Connect sign-in. Credentials belong in Streamlit Secrets.
+try:
+    if st.user.is_logged_in:
+        google_email = str(st.user.email).strip().lower()
+        if google_email:
+            google_username = "google_" + hashlib.sha256(google_email.encode()).hexdigest()[:16]
+            with connect() as con:
+                con.execute("INSERT OR IGNORE INTO users(username,created_at,email) VALUES(?,?,?)",
+                            (google_username, datetime.now(timezone.utc).isoformat(), google_email))
+                row = con.execute("SELECT id,username,email FROM users WHERE username=?", (google_username,)).fetchone()
+            st.session_state.user = {"id": row["id"], "username": row["username"], "email": row["email"], "provider": "google"}
+except Exception:
+    pass
+
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
@@ -171,6 +188,16 @@ h1,h2,h3 { font-family:'Plus Jakarta Sans',sans-serif; color:#17243b; letter-spa
 .pill { display:inline-block; background:#fff9; border:1px solid #ffffff; border-radius:99px; padding:.35rem .8rem; font-size:.8rem; font-weight:700; margin:.2rem .2rem .2rem 0; }
 .product-card { background:white; border:1px solid #e8edf1; border-radius:20px; padding:1.1rem; margin-bottom:.7rem; }
 .small-muted { color:#65738b; font-size:.88rem; }
+.bittu-wrap { display:flex; align-items:center; gap:16px; padding:16px 20px; margin:8px 0 18px; border:1px solid #dce7f2; border-radius:22px; background:linear-gradient(115deg,#e9f8ff,#f0edff 65%,#fff0e8); }
+.bittu-bot { width:82px; height:76px; flex:0 0 82px; position:relative; border-radius:25px 25px 22px 22px; background:linear-gradient(145deg,#fff 0%,#cfe7f6 100%); border:3px solid #829bb8; box-shadow:inset -7px -7px 0 #b4cfe4,0 7px 14px #243b5b20; }
+.bittu-bot:before { content:""; position:absolute; width:4px; height:13px; background:#829bb8; left:37px; top:-15px; border-radius:4px; }
+.bittu-bot:after { content:""; position:absolute; width:12px; height:12px; background:#ff8c72; border:3px solid white; border-radius:50%; left:31px; top:-25px; box-shadow:0 0 12px #ff8c72; }
+.bot-eye { position:absolute; top:25px; width:12px; height:15px; border-radius:50%; background:#273b61; box-shadow:0 0 8px #6abfff; }
+.bot-eye.left { left:19px; } .bot-eye.right { right:19px; }
+.bot-mouth { position:absolute; left:31px; bottom:14px; width:18px; height:7px; border-bottom:3px solid #56718f; border-radius:0 0 12px 12px; }
+.bot-ear { position:absolute; top:27px; width:8px; height:20px; background:#8eb8d7; border:2px solid #829bb8; border-radius:6px; }
+.bot-ear.left { left:-9px; } .bot-ear.right { right:-9px; }
+.bittu-copy strong { font-size:1.12rem; color:#17243b; } .bittu-copy span { color:#65738b; font-size:.9rem; }
 div[data-testid="stMetric"] { background:white; border:1px solid #e8edf1; padding:1rem; border-radius:16px; }
 .stButton>button { border-radius:12px; font-weight:700; border:1px solid #dbe4e8; }
 </style>
@@ -183,12 +210,16 @@ with st.sidebar:
     st.divider()
     user = st.session_state.get("user")
     if user:
-        st.success(f"Signed in as **{user['username']}**")
+        st.success(f"Signed in as **{user.get('email') or user['username']}**")
         if st.button("Sign out", use_container_width=True):
+            if user.get("provider") == "google":
+                st.logout()
             st.session_state.pop("user", None)
             st.rerun()
     else:
         st.caption("Sign in to save products, reviews and alerts.")
+        if st.button("Continue with Google", use_container_width=True):
+            st.login()
 
 if page == "Home":
     st.markdown("""<div class="hero"><div class="eyebrow">A smarter way to choose</div><h1>Find the laptop<br>that fits your life.</h1><p>Less confusing specs. More confident decisions. Tell us what you need, and let Bittu help you make sense of it.</p><span class="pill">✦ Smart recommendations</span><span class="pill">↔ Easy comparisons</span><span class="pill">◷ Price watch</span><span class="pill">✧ Bittu AI</span></div>""", unsafe_allow_html=True)
@@ -254,8 +285,9 @@ elif page == "Compare":
         st.info("Pick two or three laptops to compare.")
 
 elif page == "Ask Bittu":
-    st.title("🐻 Meet Bittu")
-    st.write("Your personal AI laptop advisor. Ask in English or Hinglish about laptop specs, budgets, comparisons and your workload.")
+    st.title("Meet Bittu 🤖")
+    st.markdown("""<div class="bittu-wrap"><div class="bittu-bot"><i class="bot-ear left"></i><i class="bot-ear right"></i><i class="bot-eye left"></i><i class="bot-eye right"></i><i class="bot-mouth"></i></div><div class="bittu-copy"><strong>Hi, I'm Bittu!</strong><br><span>Your little laptop-assistant robot. Tell me your budget, work or confusion — I'll help you figure it out.</span></div></div>""", unsafe_allow_html=True)
+    st.write("Ask in English or Hinglish about laptop specs, budgets, comparisons and your workload.")
 
     config = provider_config()
     if ai_is_configured():
@@ -274,13 +306,13 @@ elif page == "Ask Bittu":
     if "chat" not in st.session_state:
         st.session_state.chat = []
     for item in st.session_state.chat:
-        with st.chat_message(item["role"]):
+        with st.chat_message(item["role"], avatar="🤖" if item["role"] == "assistant" else "🧑‍💻"):
             st.markdown(item["content"])
     question = st.chat_input("Try: I have ₹50,000 for Python, ML and college. What should I look for?")
     if question:
         history = st.session_state.chat[-8:]
         st.session_state.chat.append({"role": "user", "content": question})
-        with st.chat_message("assistant"):
+        with st.chat_message("assistant", avatar="🤖"):
             with st.spinner("Bittu is checking the laptop knowledge base..."):
                 answer = grounded_answer(question, chat_history=history)
             st.markdown(answer)
