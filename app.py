@@ -218,8 +218,15 @@ with st.sidebar:
             st.rerun()
     else:
         st.caption("Sign in to save products, reviews and alerts.")
-        if st.button("Continue with Google", use_container_width=True):
-            st.login()
+        try:
+            google_auth_ready = all(st.secrets.get("auth", {}).get(k) for k in ("client_id", "client_secret", "redirect_uri", "cookie_secret", "server_metadata_url"))
+        except Exception:
+            google_auth_ready = False
+        if google_auth_ready:
+            if st.button("Continue with Google", use_container_width=True):
+                st.login()
+        else:
+            st.caption("Google sign-in will appear after OAuth setup.")
 
 if page == "Home":
     st.markdown("""<div class="hero"><div class="eyebrow">A smarter way to choose</div><h1>Find the laptop<br>that fits your life.</h1><p>Less confusing specs. More confident decisions. Tell us what you need, and let Bittu help you make sense of it.</p><span class="pill">✦ Smart recommendations</span><span class="pill">↔ Easy comparisons</span><span class="pill">◷ Price watch</span><span class="pill">✧ Bittu AI</span></div>""", unsafe_allow_html=True)
