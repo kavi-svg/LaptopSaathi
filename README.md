@@ -2,7 +2,7 @@
 
 **Find the right laptop. Understand the price. Buy with confidence.**
 
-LaptopSaathi is an original AI-powered laptop discovery and shopping-assistance platform. Explore laptops by budget and use case, compare specifications, save products, write reviews, and track price changes. Its assistant, **Bittu**, retrieves relevant catalogue and knowledge-base information before answering.
+LaptopSaathi is an original AI-powered laptop discovery and shopping-assistance platform. Explore laptops by budget and use case, compare specifications, save products, write reviews, and track price changes. Its assistant, **Bittu**, retrieves relevant catalogue and knowledge-base passages, then uses a configurable LLM to generate conversational, grounded answers.
 
 ## Features
 
@@ -11,8 +11,9 @@ LaptopSaathi is an original AI-powered laptop discovery and shopping-assistance 
 - Side-by-side comparison of up to three laptops.
 - SQLite-backed saved products, reviews and price-alert records.
 - Saved in-app price alerts and optional email confirmation when an alert is created. Automatic scheduled price-drop checks are not connected yet.
-- Bittu retrieval-augmented assistant with grounded answers.
-- Flexible model-provider configuration; offline/demo mode works without API credentials.
+- Bittu conversational RAG assistant: ChromaDB retrieval + Gemini, OpenAI, Anthropic or local Ollama generation.
+- Chat history context, source-grounded answers and explicit disclosure when the model is not configured.
+- Retrieval-only fallback works without API credentials.
 
 ## Run locally
 
@@ -35,7 +36,15 @@ The app initializes its SQLite database on first run. The included laptop catalo
 
 ## Configuration
 
-Optional environment variables: `LLM_PROVIDER` (`none`, `openai`, `gemini`, `anthropic`, `ollama`), `LLM_MODEL`, `LLM_API_KEY`, and `LLM_BASE_URL`. Keep credentials out of source control. The app's local retrieval mode works without hosted model credentials.
+Optional environment variables or Streamlit Community Cloud Secrets: `LLM_PROVIDER` (`openai`, `gemini`, `anthropic`, `ollama`, or `none`), `LLM_MODEL`, `LLM_API_KEY`, and `LLM_BASE_URL`. For Gemini, add this to Streamlit Secrets:
+
+```toml
+LLM_PROVIDER = "gemini"
+LLM_MODEL = "gemini-2.5-flash"
+LLM_API_KEY = "YOUR_PRIVATE_KEY"
+```
+
+Create the key in [Google AI Studio](https://aistudio.google.com/app/apikey). Never commit API keys to GitHub or paste them into public issues. Without a configured key, Bittu stays in retrieval-only mode.
 
 ## Price-data integrity
 
