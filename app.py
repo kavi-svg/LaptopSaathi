@@ -12,6 +12,14 @@ from typing import Iterable
 import pandas as pd
 import streamlit as st
 
+from laptop_saathi.rag import answer as rag_answer
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).parent / ".env")
+except Exception:
+    pass
+
 APP_DIR = Path(__file__).parent
 DB_PATH = APP_DIR / "laptop_saathi.db"
 MIN_BUDGET = 15000
@@ -71,20 +79,20 @@ def recommend(budget: int, purpose: str, min_ram: int = 8) -> pd.DataFrame:
     df["score"] = df.apply(lambda r: (35 if r.purpose_match else 0) + min(r.ram, 32) + min(r.rating, 5) * 8 + min(r.storage, 1024) / 128 - (r.price / max(budget, 1)) * 12, axis=1)
     return df.sort_values(["score", "rating"], ascending=False)
 
-def retrieve(query: str, limit: int = 4) -> list[str]:
-    tokens = set(re.findall(r"[a-z0-9]+", query.lower()))
-    docs = [(f"{topic}: {body}", set(re.findall(r"[a-z0-9]+", f"{topic} {body}".lower()))) for topic, body in KNOWLEDGE]
-    for p in PRODUCTS:
-        body = f"{p['brand']} {p['model']} costs Rs {p['price']}. CPU {p['cpu']}; RAM {p['ram']} GB; storage {p['storage']} GB SSD; graphics {p['gpu']}; display {p['display']}; intended for {p['purpose']}. {p['description']}"
-        docs.append((body, set(re.findall(r"[a-z0-9]+", body.lower()))))
-    scored = sorted(((len(tokens & words) / max(len(tokens), 1), text) for text, words in docs), reverse=True)
-    return [text for score, text in scored[:limit] if score > 0]
-
 def grounded_answer(question: str) -> str:
-    context = retrieve(question)
-    if not context:
-        return "I couldn't find a reliable match in my current catalogue or knowledge notes. Tell me your budget and use case, or ask about RAM, SSD, CPU, GPU or display."
-    return "Here's what I found in LaptopSaathi's local knowledge base:\n\n" + "\n\n".join(f"• {item}" for item in context) + "\n\nThese are catalogue/demo details, not a live market-price check. Share your budget and workload if you'd like a recommendation."
+    documents = [f"{topic}: {body}" for topic, body in KNOWLEDGE]
+    for p in PRODUCTS:
+        documents.append(
+            f"{p['brand']} {p['model']} demo price Rs {p['price']}; CPU {p['cpu']}; "
+            f"RAM {p['ram']} GB; storage {p['storage']} GB SSD; graphics {p['gpu']}; "
+            f"display {p['display']}; weight {p['weight']} kg; intended for {p['purpose']}. "
+            f"{p['description']}"
+        )
+    guide = Path(__file__).parent / "knowledge" / "laptop_buying_guide.md"
+    if guide.exists():
+        documents.append(guide.read_text(encoding="utf-8"))
+    return rag_answer(question, documents)
+
 
 def create_user(username: str, password: str) -> tuple[bool, str]:
     username = username.strip().lower()
@@ -215,7 +223,7 @@ elif page == "Compare":
 elif page == "Ask Bittu":
     st.title("🐻 Meet Bittu")
     st.write("Your laptop buddy. Ask about specs, trade-offs or which configuration suits your workload.")
-    st.caption("Bittu currently uses local retrieval over the demo catalogue and curated laptop notes. Hosted LLM providers can be connected in a later integration.")
+    st.caption("Bittu retrieves relevant catalogue and buying-guide passages with ChromaDB when available, then uses your configured LLM provider. Without credentials, it falls back to local grounded retrieval.")
     if "chat" not in st.session_state: st.session_state.chat = []
     for item in st.session_state.chat:
         with st.chat_message(item["role"]): st.markdown(item["content"])
