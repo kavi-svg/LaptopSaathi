@@ -259,7 +259,7 @@ elif page == "Ask Bittu":
 
     config = provider_config()
     if ai_is_configured():
-        st.success(f"AI is connected · {config['provider'].title()} · {config['model']}")
+        st.success(f"AI provider configured · {config['provider'].title()} · {config['model']}")
     else:
         st.warning("Bittu's retrieval mode is available, but the generative AI model is not connected yet. Add a provider API key in Streamlit Cloud → App → Settings → Secrets.")
     with st.expander("Connect Bittu to Gemini AI (recommended starter setup)"):
