@@ -1,0 +1,322 @@
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+import hashlib
+import secrets
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterable
+
+import pandas as pd
+import streamlit as st
+
+APP_DIR = Path(__file__).parent
+DB_PATH = APP_DIR / "laptop_saathi.db"
+MIN_BUDGET = 15000
+
+PRODUCTS = [
+    {"id": 1, "brand": "Lenovo", "model": "IdeaPad Slim 3", "price": 38990, "cpu": "AMD Ryzen 5 7520U", "ram": 16, "storage": 512, "gpu": "Integrated Radeon", "display": "15.6-inch FHD", "weight": 1.62, "purpose": "Student / Office", "rating": 4.2, "description": "Balanced everyday laptop for classes, documents, browsing and multitasking."},
+    {"id": 2, "brand": "ASUS", "model": "Vivobook Go 15", "price": 32990, "cpu": "AMD Ryzen 3 7320U", "ram": 8, "storage": 512, "gpu": "Integrated Radeon", "display": "15.6-inch FHD", "weight": 1.63, "purpose": "Student / Office", "rating": 4.0, "description": "Entry-level everyday machine for study, web apps and office work."},
+    {"id": 3, "brand": "Acer", "model": "Aspire Lite", "price": 27990, "cpu": "Intel Core i3-N305", "ram": 8, "storage": 512, "gpu": "Intel UHD", "display": "15.6-inch FHD", "weight": 1.59, "purpose": "Student / Office", "rating": 3.9, "description": "Affordable laptop for notes, browsing, video calls and light productivity."},
+    {"id": 4, "brand": "HP", "model": "15s", "price": 42990, "cpu": "Intel Core i5-1235U", "ram": 16, "storage": 512, "gpu": "Intel Iris Xe", "display": "15.6-inch FHD", "weight": 1.69, "purpose": "Developer / Office", "rating": 4.1, "description": "A practical productivity configuration with 16 GB RAM for coding and multitasking."},
+    {"id": 5, "brand": "ASUS", "model": "TUF Gaming F15", "price": 69990, "cpu": "Intel Core i5-12500H", "ram": 16, "storage": 512, "gpu": "NVIDIA GeForce RTX 3050", "display": "15.6-inch 144Hz", "weight": 2.20, "purpose": "Gaming / Creator", "rating": 4.3, "description": "Dedicated graphics for gaming, GPU-accelerated creative work and experiments."},
+    {"id": 6, "brand": "Lenovo", "model": "LOQ 15", "price": 79990, "cpu": "AMD Ryzen 7 7840HS", "ram": 16, "storage": 512, "gpu": "NVIDIA GeForce RTX 4050", "display": "15.6-inch 144Hz", "weight": 2.40, "purpose": "Gaming / Creator", "rating": 4.5, "description": "Performance-focused option for demanding games and GPU-heavy creator workloads."},
+    {"id": 7, "brand": "Apple", "model": "MacBook Air M2", "price": 82990, "cpu": "Apple M2", "ram": 8, "storage": 256, "gpu": "Integrated Apple GPU", "display": "13.6-inch", "weight": 1.24, "purpose": "Student / Creator", "rating": 4.6, "description": "Lightweight laptop with strong battery efficiency for study and creative workflows."},
+    {"id": 8, "brand": "Dell", "model": "Inspiron 14", "price": 58990, "cpu": "Intel Core i5-1335U", "ram": 16, "storage": 512, "gpu": "Intel Iris Xe", "display": "14-inch FHD+", "weight": 1.54, "purpose": "Developer / Office", "rating": 4.2, "description": "Portable productivity laptop suited to development and everyday professional work."},
+]
+
+KNOWLEDGE = [
+    ("RAM", "RAM is short-term working memory. 8 GB is suitable for basic study and browsing; 16 GB is a better starting point for coding, heavier multitasking and many creative tools. Check whether RAM is upgradeable."),
+    ("SSD", "An SSD stores files and helps a laptop start and load applications quickly. 512 GB is a comfortable starting point for many students and developers; storage needs depend on datasets, games and media."),
+    ("CPU", "For everyday work, a modern Core i3 or Ryzen 3 can be enough. For development and heavier multitasking, consider a recent Core i5 or Ryzen 5 and 16 GB RAM. Compare exact CPU generations and benchmarks rather than relying only on i5/i7 labels."),
+    ("GPU", "Integrated graphics are fine for normal study, office work and light creative tasks. A dedicated NVIDIA RTX GPU is useful for many games and GPU workloads, but increases cost, weight and power use."),
+    ("Display", "For long study sessions, look for a Full HD or better IPS-quality display, comfortable brightness and good viewing angles. Refresh rate matters more for gaming than for basic office work."),
+    ("Battery", "Battery life varies heavily with brightness, workload, battery size and configuration. Treat manufacturer claims as best-case estimates and check independent reviews for real-world results."),
+    ("Buying advice", "Check exact model number, warranty, upgradeability, return policy and seller reputation before buying. A model family can contain different screens, processors and memory configurations."),
+]
+
+def connect():
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    with connect() as con:
+        con.executescript("""
+        CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE, salt TEXT, password_hash TEXT, created_at TEXT);
+        CREATE TABLE IF NOT EXISTS saved (user_id INTEGER, product_id INTEGER, PRIMARY KEY(user_id, product_id));
+        CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY, user_id INTEGER, product_id INTEGER, rating INTEGER, body TEXT, created_at TEXT);
+        CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, user_id INTEGER, product_id INTEGER, target_price INTEGER, active INTEGER DEFAULT 1, created_at TEXT);
+        CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, product_id INTEGER, price INTEGER, recorded_at TEXT);
+        CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY, user_id INTEGER, message TEXT, seen INTEGER DEFAULT 0, created_at TEXT);
+        """)
+        for p in PRODUCTS:
+            exists = con.execute("SELECT 1 FROM price_history WHERE product_id=? LIMIT 1", (p["id"],)).fetchone()
+            if not exists:
+                con.execute("INSERT INTO price_history(product_id,price,recorded_at) VALUES(?,?,?)", (p["id"], p["price"], datetime.now(timezone.utc).isoformat()))
+
+def product_frame():
+    return pd.DataFrame(PRODUCTS)
+
+def recommend(budget: int, purpose: str, min_ram: int = 8) -> pd.DataFrame:
+    df = product_frame()
+    df = df[(df.price <= budget) & (df.price >= MIN_BUDGET) & (df.ram >= min_ram)].copy()
+    if purpose != "Any":
+        terms = purpose.lower().split(" / ")
+        df["purpose_match"] = df.purpose.apply(lambda p: any(t in p.lower() for t in terms))
+    else:
+        df["purpose_match"] = True
+    df["score"] = df.apply(lambda r: (35 if r.purpose_match else 0) + min(r.ram, 32) + min(r.rating, 5) * 8 + min(r.storage, 1024) / 128 - (r.price / max(budget, 1)) * 12, axis=1)
+    return df.sort_values(["score", "rating"], ascending=False)
+
+def retrieve(query: str, limit: int = 4) -> list[str]:
+    tokens = set(re.findall(r"[a-z0-9]+", query.lower()))
+    docs = [(f"{topic}: {body}", set(re.findall(r"[a-z0-9]+", f"{topic} {body}".lower()))) for topic, body in KNOWLEDGE]
+    for p in PRODUCTS:
+        body = f"{p['brand']} {p['model']} costs Rs {p['price']}. CPU {p['cpu']}; RAM {p['ram']} GB; storage {p['storage']} GB SSD; graphics {p['gpu']}; display {p['display']}; intended for {p['purpose']}. {p['description']}"
+        docs.append((body, set(re.findall(r"[a-z0-9]+", body.lower()))))
+    scored = sorted(((len(tokens & words) / max(len(tokens), 1), text) for text, words in docs), reverse=True)
+    return [text for score, text in scored[:limit] if score > 0]
+
+def grounded_answer(question: str) -> str:
+    context = retrieve(question)
+    if not context:
+        return "I couldn't find a reliable match in my current catalogue or knowledge notes. Tell me your budget and use case, or ask about RAM, SSD, CPU, GPU or display."
+    return "Here's what I found in LaptopSaathi's local knowledge base:\n\n" + "\n\n".join(f"• {item}" for item in context) + "\n\nThese are catalogue/demo details, not a live market-price check. Share your budget and workload if you'd like a recommendation."
+
+def create_user(username: str, password: str) -> tuple[bool, str]:
+    username = username.strip().lower()
+    if not re.fullmatch(r"[a-z0-9_]{3,24}", username):
+        return False, "Username must be 3–24 characters (letters, numbers or underscore)."
+    if len(password) < 8:
+        return False, "Use a password with at least 8 characters."
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 180000).hex()
+    try:
+        with connect() as con:
+            con.execute("INSERT INTO users(username,salt,password_hash,created_at) VALUES(?,?,?,?)", (username, salt, digest, datetime.now(timezone.utc).isoformat()))
+        return True, "Account created. You can sign in now."
+    except sqlite3.IntegrityError:
+        return False, "That username is already taken."
+
+def verify_user(username: str, password: str):
+    with connect() as con:
+        row = con.execute("SELECT * FROM users WHERE username=?", (username.strip().lower(),)).fetchone()
+    if not row:
+        return None
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), row["salt"].encode(), 180000).hex()
+    return {"id": row["id"], "username": row["username"]} if secrets.compare_digest(digest, row["password_hash"]) else None
+
+def money(value: int) -> str:
+    return f"₹{value:,.0f}"
+
+st.set_page_config(page_title="LaptopSaathi | Find your fit", page_icon="💻", layout="wide")
+init_db()
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+:root { --ink:#17243b; --muted:#65738b; --mint:#dff6ed; --peach:#ffe8dc; --lav:#eee8ff; --coral:#ff806d; }
+html, body, [class*="css"] { font-family:'DM Sans',sans-serif; color:var(--ink); }
+.stApp { background:linear-gradient(140deg,#fbfffd 0%,#f7f9ff 55%,#fff8f4 100%); }
+.block-container { padding-top:1.5rem; max-width:1250px; }
+h1,h2,h3 { font-family:'Plus Jakarta Sans',sans-serif; color:#17243b; letter-spacing:-.035em; }
+.hero { background:linear-gradient(110deg,#dff6ed 0%,#f0edff 58%,#ffe8dc 100%); border:1px solid #e8edf1; padding:2.4rem 2.6rem; border-radius:28px; }
+.eyebrow { color:#52627b; text-transform:uppercase; letter-spacing:.13em; font-size:.72rem; font-weight:800; }
+.hero h1 { font-size:clamp(2.2rem,5vw,3.8rem); line-height:1.06; margin:.5rem 0; }
+.hero p { color:#52627b; font-size:1.08rem; max-width:650px; }
+.pill { display:inline-block; background:#fff9; border:1px solid #ffffff; border-radius:99px; padding:.35rem .8rem; font-size:.8rem; font-weight:700; margin:.2rem .2rem .2rem 0; }
+.product-card { background:white; border:1px solid #e8edf1; border-radius:20px; padding:1.1rem; margin-bottom:.7rem; }
+.small-muted { color:#65738b; font-size:.88rem; }
+div[data-testid="stMetric"] { background:white; border:1px solid #e8edf1; padding:1rem; border-radius:16px; }
+.stButton>button { border-radius:12px; font-weight:700; border:1px solid #dbe4e8; }
+</style>
+""", unsafe_allow_html=True)
+
+with st.sidebar:
+    st.markdown("## 💻 LaptopSaathi")
+    st.caption("Your friendly laptop decision companion")
+    page = st.radio("Explore", ["Home", "Find laptops", "Compare", "Ask Bittu", "Reviews", "Price alerts", "My dashboard"], label_visibility="collapsed")
+    st.divider()
+    user = st.session_state.get("user")
+    if user:
+        st.success(f"Signed in as **{user['username']}**")
+        if st.button("Sign out", use_container_width=True):
+            st.session_state.pop("user", None)
+            st.rerun()
+    else:
+        st.caption("Sign in to save products, reviews and alerts.")
+
+if page == "Home":
+    st.markdown("""<div class="hero"><div class="eyebrow">A smarter way to choose</div><h1>Find the laptop<br>that fits your life.</h1><p>Less confusing specs. More confident decisions. Tell us what you need, and let Bittu help you make sense of it.</p><span class="pill">✦ Smart recommendations</span><span class="pill">↔ Easy comparisons</span><span class="pill">◷ Price watch</span><span class="pill">✧ Bittu AI</span></div>""", unsafe_allow_html=True)
+    st.write("")
+    a,b,c = st.columns(3)
+    a.metric("Starting budget", money(MIN_BUDGET), "Affordable options included")
+    b.metric("Demo catalogue", len(PRODUCTS), "Illustrative sample listings")
+    c.metric("Compare", "Up to 3", "Side by side")
+    st.markdown("### What are you shopping for?")
+    x,y,z = st.columns(3)
+    with x:
+        st.markdown("#### 🎓 Students")
+        st.write("Classes, assignments, browsing and everyday productivity.")
+    with y:
+        st.markdown("#### 🧑‍💻 Developers")
+        st.write("Coding, multitasking, local tools and technical projects.")
+    with z:
+        st.markdown("#### 🎨 Creators & gamers")
+        st.write("Creative apps, graphics workloads and gaming.")
+    st.info("Demo data notice: laptop prices and ratings in this starter catalogue are illustrative, not live retailer listings.")
+
+elif page == "Find laptops":
+    st.title("Find your laptop")
+    st.write("Start with your budget and what you want to do. Bittu's recommendations explain the trade-offs.")
+    c1,c2,c3 = st.columns([1,1,1])
+    with c1: budget = st.slider("Maximum budget", MIN_BUDGET, 150000, 60000, step=5000, format="₹%d")
+    with c2: purpose = st.selectbox("Main use", ["Any", "Student / Office", "Developer / Office", "Gaming / Creator", "Student / Creator"])
+    with c3: ram = st.selectbox("Minimum RAM", [8,16,32], index=0)
+    results = recommend(budget, purpose, ram)
+    st.caption(f"{len(results)} matching options · ranked using use-case fit, RAM, storage, rating and budget fit.")
+    if results.empty:
+        st.warning("No exact matches. Try increasing your budget or lowering the RAM filter.")
+    for _, p in results.iterrows():
+        with st.container(border=True):
+            left, mid, right = st.columns([1.4,2.2,1])
+            with left:
+                st.markdown(f"### {p.brand} {p.model}")
+                st.caption(f"⭐ {p.rating} · {p.purpose}")
+            with mid:
+                st.write(f"**{p.cpu}** · {p.ram} GB RAM · {p.storage} GB SSD")
+                st.caption(f"{p.gpu} · {p.display} · {p.weight} kg")
+                st.write(p.description)
+            with right:
+                st.markdown(f"### {money(int(p.price))}")
+                st.caption("Illustrative demo price")
+                if st.button("Save", key=f"save_{int(p.id)}", disabled=not bool(st.session_state.get("user"))):
+                    with connect() as con:
+                        con.execute("INSERT OR IGNORE INTO saved(user_id,product_id) VALUES(?,?)", (st.session_state.user["id"], int(p.id)))
+                    st.toast("Saved to your dashboard!")
+
+elif page == "Compare":
+    st.title("Compare laptops")
+    st.write("Choose up to three products to see their trade-offs together.")
+    options = {f"{p['brand']} {p['model']} — {money(p['price'])}": p["id"] for p in PRODUCTS}
+    selected = st.multiselect("Select products", list(options), max_selections=3)
+    chosen = [p for p in PRODUCTS if p["id"] in [options[s] for s in selected]]
+    if chosen:
+        compare = pd.DataFrame([{k: p[k] for k in ["brand","model","price","cpu","ram","storage","gpu","display","weight","purpose","rating"]} for p in chosen]).set_index(["brand","model"]).T
+        compare.loc["price"] = [money(p["price"]) for p in chosen]
+        st.dataframe(compare, use_container_width=True)
+        st.caption("Tip: choose based on your real workload, upgradeability, warranty and verified seller price—not just the highest specification.")
+    else:
+        st.info("Pick two or three laptops to compare.")
+
+elif page == "Ask Bittu":
+    st.title("🐻 Meet Bittu")
+    st.write("Your laptop buddy. Ask about specs, trade-offs or which configuration suits your workload.")
+    st.caption("Bittu currently uses local retrieval over the demo catalogue and curated laptop notes. Hosted LLM providers can be connected in a later integration.")
+    if "chat" not in st.session_state: st.session_state.chat = []
+    for item in st.session_state.chat:
+        with st.chat_message(item["role"]): st.markdown(item["content"])
+    question = st.chat_input("E.g. Is 8 GB RAM enough for Python and AI projects?")
+    if question:
+        st.session_state.chat.append({"role":"user","content":question})
+        answer = grounded_answer(question)
+        st.session_state.chat.append({"role":"assistant","content":answer})
+        st.rerun()
+
+elif page == "Reviews":
+    st.title("Community reviews")
+    st.write("Share a useful experience. Reviews are stored locally in this app's SQLite database.")
+    if not st.session_state.get("user"):
+        st.info("Sign in from the sidebar to post a review.")
+    else:
+        product_names = {f"{p['brand']} {p['model']}": p["id"] for p in PRODUCTS}
+        with st.form("review_form"):
+            product_name = st.selectbox("Laptop", list(product_names))
+            rating = st.slider("Your rating", 1, 5, 4)
+            body = st.text_area("Your review", max_chars=800, placeholder="What worked well? What should a buyer know?")
+            submitted = st.form_submit_button("Publish review")
+        if submitted:
+            if len(body.strip()) < 15: st.error("Please write at least 15 characters.")
+            else:
+                with connect() as con:
+                    con.execute("INSERT INTO reviews(user_id,product_id,rating,body,created_at) VALUES(?,?,?,?,?)", (st.session_state.user["id"], product_names[product_name], rating, body.strip(), datetime.now(timezone.utc).isoformat()))
+                st.success("Review published.")
+    with connect() as con:
+        reviews = con.execute("SELECT r.rating,r.body,r.created_at,u.username,p.brand,p.model FROM reviews r JOIN users u ON u.id=r.user_id JOIN (SELECT id,brand,model FROM (SELECT 1 id,'Lenovo' brand,'IdeaPad Slim 3' model UNION SELECT 2,'ASUS','Vivobook Go 15' UNION SELECT 3,'Acer','Aspire Lite' UNION SELECT 4,'HP','15s' UNION SELECT 5,'ASUS','TUF Gaming F15' UNION SELECT 6,'Lenovo','LOQ 15' UNION SELECT 7,'Apple','MacBook Air M2' UNION SELECT 8,'Dell','Inspiron 14')) p ON p.id=r.product_id ORDER BY r.id DESC LIMIT 30").fetchall()
+    if reviews:
+        for r in reviews:
+            with st.container(border=True):
+                st.write(f"**{r['brand']} {r['model']}** · {'⭐' * r['rating']}")
+                st.write(r["body"])
+                st.caption(f"By {r['username']} · {r['created_at'][:10]}")
+    else:
+        st.caption("No community reviews yet. Be the first to add one.")
+
+elif page == "Price alerts":
+    st.title("Price watch")
+    st.write("Set a target price. This starter records alerts and can show in-app status; automatic retailer price polling is not connected yet.")
+    if not st.session_state.get("user"):
+        st.info("Sign in from the sidebar to create and view alerts.")
+    else:
+        options = {f"{p['brand']} {p['model']} — {money(p['price'])}": p for p in PRODUCTS}
+        with st.form("alert_form"):
+            name = st.selectbox("Choose a laptop", list(options))
+            target = st.number_input("Notify me when the price is at or below (₹)", min_value=MIN_BUDGET, max_value=300000, value=max(MIN_BUDGET, options[name]["price"]-3000), step=500)
+            submitted = st.form_submit_button("Create price alert")
+        if submitted:
+            with connect() as con:
+                con.execute("INSERT INTO alerts(user_id,product_id,target_price,created_at) VALUES(?,?,?,?)", (st.session_state.user["id"], options[name]["id"], int(target), datetime.now(timezone.utc).isoformat()))
+                con.execute("INSERT INTO notifications(user_id,message,created_at) VALUES(?,?,?)", (st.session_state.user["id"], f"Price alert created for {name} at {money(int(target))}.", datetime.now(timezone.utc).isoformat()))
+            st.success("Alert saved. Automatic live price checks are not active in this demo.")
+        with connect() as con:
+            alerts = con.execute("SELECT a.target_price,a.active,p.brand,p.model FROM alerts a JOIN (SELECT 1 id,'Lenovo' brand,'IdeaPad Slim 3' model UNION SELECT 2,'ASUS','Vivobook Go 15' UNION SELECT 3,'Acer','Aspire Lite' UNION SELECT 4,'HP','15s' UNION SELECT 5,'ASUS','TUF Gaming F15' UNION SELECT 6,'Lenovo','LOQ 15' UNION SELECT 7,'Apple','MacBook Air M2' UNION SELECT 8,'Dell','Inspiron 14') p ON p.id=a.product_id WHERE a.user_id=? ORDER BY a.rowid DESC", (st.session_state.user["id"],)).fetchall()
+        for a in alerts: st.write(f"**{a['brand']} {a['model']}** · Target {money(a['target_price'])} · {'Active' if a['active'] else 'Paused'}")
+
+elif page == "My dashboard":
+    st.title("Your dashboard")
+    if not st.session_state.get("user"):
+        st.info("Sign in or create an account below to use your personal dashboard.")
+        tab1,tab2 = st.tabs(["Sign in","Create account"])
+        with tab1:
+            with st.form("login"):
+                username = st.text_input("Username")
+                password = st.text_input("Password", type="password")
+                go = st.form_submit_button("Sign in")
+            if go:
+                result = verify_user(username,password)
+                if result: st.session_state.user = result; st.success("Welcome back!"); st.rerun()
+                else: st.error("Username or password didn't match.")
+        with tab2:
+            with st.form("signup"):
+                new_username = st.text_input("Choose a username")
+                new_password = st.text_input("Choose a password (8+ characters)", type="password")
+                confirm = st.text_input("Confirm password", type="password")
+                make = st.form_submit_button("Create account")
+            if make:
+                if new_password != confirm: st.error("Passwords do not match.")
+                else:
+                    ok,msg = create_user(new_username,new_password)
+                    (st.success if ok else st.error)(msg)
+    else:
+        uid = st.session_state.user["id"]
+        with connect() as con:
+            saved = con.execute("SELECT product_id FROM saved WHERE user_id=?", (uid,)).fetchall()
+            reviews = con.execute("SELECT COUNT(*) n FROM reviews WHERE user_id=?", (uid,)).fetchone()["n"]
+            alerts = con.execute("SELECT COUNT(*) n FROM alerts WHERE user_id=? AND active=1", (uid,)).fetchone()["n"]
+            notes = con.execute("SELECT message,created_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 10", (uid,)).fetchall()
+        a,b,c = st.columns(3)
+        a.metric("Saved laptops",len(saved)); b.metric("Your reviews",reviews); c.metric("Active alerts",alerts)
+        st.subheader("Saved laptops")
+        saved_ids = {r["product_id"] for r in saved}
+        for p in PRODUCTS:
+            if p["id"] in saved_ids: st.write(f"💻 **{p['brand']} {p['model']}** · {money(p['price'])}")
+        st.subheader("Notifications")
+        if notes:
+            for n in notes: st.caption(f"• {n['message']} · {n['created_at'][:10]}")
+        else: st.caption("You're all caught up.")
+
+st.divider()
+st.caption("LaptopSaathi · Original student-built project · Sample catalogue only; verify current prices, specifications and warranty with the seller before purchase.")
