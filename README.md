@@ -6,14 +6,29 @@ LaptopSaathi is an original AI-powered laptop discovery and shopping-assistance 
 
 ## Features
 
-- Laptop catalogue with filters and a minimum budget of ₹15,000.
+- Starter laptop catalogue with brand, price, processor, RAM, graphics, use-case and text-search filters; minimum budget ₹15,000. Catalogue entries are illustrative demo data, not a verified market feed.
 - Explainable recommendations based on budget, workload, RAM, storage and portability.
-- Side-by-side comparison of up to three laptops.
+- Side-by-side comparison of up to four laptops.
 - SQLite-backed saved products, reviews and price-alert records.
 - Saved in-app price alerts and optional email confirmation when an alert is created. Automatic scheduled price-drop checks are not connected yet.
 - Bittu conversational RAG assistant: ChromaDB retrieval + Gemini, OpenAI, Anthropic or local Ollama generation.
 - Chat history context, source-grounded answers and explicit disclosure when the model is not configured.
 - Retrieval-only fallback works without API credentials.
+
+## Google sign-in setup
+
+Google sign-in uses Streamlit OpenID Connect. Add the following to Streamlit Community Cloud → Manage app → Settings → Secrets, replacing every placeholder. The redirect URI must exactly match your deployed app URL and must also be registered in the Google Cloud OAuth Web client.
+
+```toml
+[auth]
+redirect_uri = "https://YOUR-APP-NAME.streamlit.app/oauth2callback"
+cookie_secret = "GENERATE_A_LONG_RANDOM_SECRET"
+client_id = "YOUR_GOOGLE_CLIENT_ID"
+client_secret = "YOUR_GOOGLE_CLIENT_SECRET"
+server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
+```
+
+Never commit OAuth credentials or `secrets.toml` to GitHub. Until these secrets are configured, the Google sign-in button remains disabled and the app can be explored in guest mode.
 
 ## Run locally
 
