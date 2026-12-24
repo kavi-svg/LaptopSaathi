@@ -10,7 +10,7 @@ LaptopSaathi is an original AI-powered laptop discovery and shopping-assistance 
 - Explainable recommendations based on budget, workload, RAM, storage and portability.
 - Side-by-side comparison of up to three laptops.
 - SQLite-backed saved products, reviews and price-alert records.
-- Price history and in-app notifications; email delivery is optional.
+- Saved in-app price alerts and optional email confirmation when an alert is created. Automatic scheduled price-drop checks are not connected yet.
 - Bittu retrieval-augmented assistant with grounded answers.
 - Flexible model-provider configuration; offline/demo mode works without API credentials.
 
