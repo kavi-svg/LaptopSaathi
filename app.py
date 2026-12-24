@@ -234,53 +234,96 @@ with st.sidebar:
             st.caption("Google sign-in will appear after OAuth setup.")
 
 if page == "Home":
-    st.markdown("""<div class="hero"><div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap"><svg class="bittu-bot" style="overflow:visible;width:96px;height:100px;flex:0 0 96px" viewBox="0 0 96 110" role="img" aria-label="Bittu helper robot"><path d="M48 18V6" stroke="#3b2a63" stroke-width="3"/><circle cx="48" cy="6" r="4" fill="#ff8fab"/><rect x="10" y="18" width="76" height="54" rx="22" fill="#d9c8ff" stroke="#3b2a63" stroke-width="3"/><rect x="21" y="29" width="54" height="32" rx="14" fill="#fff" stroke="#3b2a63" stroke-width="2"/><circle cx="36" cy="43" r="5" fill="#3b2a63"/><circle cx="60" cy="43" r="5" fill="#3b2a63"/><path d="M41 52q7 6 14 0" fill="none" stroke="#3b2a63" stroke-width="2.5" stroke-linecap="round"/><rect x="28" y="76" width="40" height="28" rx="12" fill="#ffd9ec" stroke="#3b2a63" stroke-width="3"/></svg><div class="bittu-wrap" style="flex:1"><div class="bittu-copy"><strong>Hi! I'm Bittu.</strong><br><span>Tell me your course, budget and what you'll do. I'll help you find your laptop! ✎</span></div></div></div><h1>Find the right laptop<br>for your course.</h1><p>Answer a few simple questions. Get laptop picks with clear reasons and honest trade-offs.</p><span class="pill">✦ Smart recommendations</span><span class="pill">↔ Easy comparisons</span><span class="pill">◷ Price watch</span><span class="pill">✧ Bittu AI</span></div>""", unsafe_allow_html=True)
-    st.write("")
-    a,b,c = st.columns(3)
-    a.metric("Starting budget", money(MIN_BUDGET), "Affordable options included")
-    b.metric("Demo catalogue", len(PRODUCTS), "Illustrative sample listings")
-    c.metric("Compare", "Up to 3", "Side by side")
-    st.markdown("### What are you shopping for?")
-    x,y,z = st.columns(3)
-    with x:
-        st.markdown("#### 🎓 Students")
-        st.write("Classes, assignments, browsing and everyday productivity.")
-    with y:
-        st.markdown("#### 🧑‍💻 Developers")
-        st.write("Coding, multitasking, local tools and technical projects.")
-    with z:
-        st.markdown("#### 🎨 Creators & gamers")
-        st.write("Creative apps, graphics workloads and gaming.")
-    st.info("Demo data notice: laptop prices and ratings in this starter catalogue are illustrative, not live retailer listings.")
+    st.markdown("""<div class="hero"><div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap"><svg class="bittu-bot" style="overflow:visible;width:96px;height:100px;flex:0 0 96px" viewBox="0 0 96 110" role="img" aria-label="Bittu helper robot"><path d="M48 18V6" stroke="#3b2a63" stroke-width="3"/><circle cx="48" cy="6" r="4" fill="#ff8fab"/><rect x="10" y="18" width="76" height="54" rx="22" fill="#d9c8ff" stroke="#3b2a63" stroke-width="3"/><rect x="21" y="29" width="54" height="32" rx="14" fill="#fff" stroke="#3b2a63" stroke-width="2"/><circle cx="36" cy="43" r="5" fill="#3b2a63"/><circle cx="60" cy="43" r="5" fill="#3b2a63"/><path d="M41 52q7 6 14 0" fill="none" stroke="#3b2a63" stroke-width="2.5" stroke-linecap="round"/><rect x="28" y="76" width="40" height="28" rx="12" fill="#ffd9ec" stroke="#3b2a63" stroke-width="3"/></svg><div class="bittu-wrap" style="flex:1"><div class="bittu-copy"><strong>Hi! I'm Bittu.</strong><br><span>Tell me 3 things and I'll find your laptop ✎</span></div></div></div><h1>Find the right laptop for your course.</h1><p>Answer 3 questions. Get 3 picks with simple reasons and honest trade-offs.</p><span class="pill">✦ Personalised picks</span><span class="pill">↔ Easy comparisons</span><span class="pill">◷ Price watch</span></div>""", unsafe_allow_html=True)
+    st.markdown("### Let's find your laptop")
+    with st.form("bittu_finder"):
+        course = st.selectbox("Your course", ["B.Tech CSE / Programming", "AI / Data Science", "BCA / MCA", "Other Engineering", "Gaming", "Video editing", "Graphic / UI design", "Animation / 3D", "Architecture / CAD", "Commerce / CA", "MBA", "Medical", "Law", "Arts / Humanities", "School student", "Content creation", "Office work", "Other"])
+        budget_label = st.selectbox("Your budget", ["Under ₹20,000", "₹20,000–30,000", "₹30,000–45,000", "₹45,000–60,000", "₹60,000–80,000", "₹80,000–1,00,000", "₹1,00,000–1,50,000", "₹1,50,000–2,00,000", "Above ₹2,00,000"])
+        usage = st.text_input("What will you do on it?", placeholder="Coding, ML projects, video editing, classes…")
+        submitted = st.form_submit_button("Show my laptops ✨", use_container_width=True)
+    if submitted:
+        budget_limits = {"Under ₹20,000":20000,"₹20,000–30,000":30000,"₹30,000–45,000":45000,"₹45,000–60,000":60000,"₹60,000–80,000":80000,"₹80,000–1,00,000":100000,"₹1,00,000–1,50,000":150000,"₹1,50,000–2,00,000":200000,"Above ₹2,00,000":250000}
+        st.session_state["bittu_profile"] = {"course":course,"budget":budget_limits[budget_label],"budget_label":budget_label,"usage":usage}
+    profile = st.session_state.get("bittu_profile")
+    if profile:
+        picks = recommend(profile["budget"], "Any", 8)
+        if not picks.empty:
+            usage_text = (profile["course"] + " " + profile["usage"]).lower()
+            def fit_score(row):
+                score = float(row["score"])
+                if any(word in usage_text for word in ["ai","ml","machine learning","data science","coding","programming","developer","python"]):
+                    score += 18 if row["ram"] >= 16 else 0
+                    score += 10 if "Developer" in row["purpose"] else 0
+                if any(word in usage_text for word in ["gaming","game","3d","animation","video","editing","creator","graphic"]):
+                    score += 20 if "Gaming" in row["purpose"] or "Creator" in row["purpose"] else 0
+                    score += 12 if "NVIDIA" in row["gpu"] else 0
+                if any(word in usage_text for word in ["class","study","school","college","office","notes"]):
+                    score += 10 if "Student" in row["purpose"] or "Office" in row["purpose"] else 0
+                return score
+            picks = picks.assign(fit=picks.apply(fit_score,axis=1)).sort_values("fit",ascending=False).head(3)
+            st.markdown("### Your top 3 picks")
+            st.caption(f"{profile['course']} · {profile['budget_label']} · {profile['usage'] or 'Everyday use'}")
+            labels = ["Best match","Best value","Think first"]
+            cols = st.columns(3)
+            for i, (_, p) in enumerate(picks.iterrows()):
+                with cols[i]:
+                    with st.container(border=True):
+                        st.caption(labels[i])
+                        st.markdown(f"#### {p['brand']} {p['model']}")
+                        st.markdown(f"### {money(int(p['price']))}")
+                        st.write(f"{p['cpu']} · {int(p['ram'])} GB RAM · {int(p['storage'])} GB SSD")
+                        why = "Strongest fit for your selected use and budget." if i == 0 else ("Good balance of price and everyday performance." if i == 1 else "Check this option's trade-offs, weight and upgradeability.")
+                        tradeoff = "Verify exact configuration and warranty before buying."
+                        st.caption(f"**Why:** {why}")
+                        st.caption(f"**Trade-off:** {tradeoff}")
+                        if st.button("View details",key=f"bittu_pick_{int(p['id'])}",use_container_width=True):
+                            st.session_state["selected_product"] = int(p["id"])
+                            st.session_state["page_jump"] = "Find laptops"
+                            st.rerun()
+            st.markdown("""<div class="product-card"><b>Courses to go with it</b><br><span class="small-muted">Python basics · Git & GitHub · Your course's specialist tools</span></div>""",unsafe_allow_html=True)
+        else:
+            st.warning("Is budget mein catalogue ka exact match nahi mila. Shop section mein filters adjust karke dekho.")
+    st.info("Demo catalogue only: prices and ratings are illustrative, not live retailer offers. Please verify the exact model and current price with the seller.")
 
 elif page == "Find laptops":
-    st.title("Find your laptop")
-    st.write("Start with your budget and what you want to do. Bittu's recommendations explain the trade-offs.")
-    c1,c2,c3 = st.columns([1,1,1])
-    with c1: budget = st.slider("Maximum budget", MIN_BUDGET, 150000, 60000, step=5000, format="₹%d")
-    with c2: purpose = st.selectbox("Main use", ["Any", "Student / Office", "Developer / Office", "Gaming / Creator", "Student / Creator"])
-    with c3: ram = st.selectbox("Minimum RAM", [8,16,32], index=0)
-    results = recommend(budget, purpose, ram)
-    st.caption(f"{len(results)} matching options · ranked using use-case fit, RAM, storage, rating and budget fit.")
-    if results.empty:
-        st.warning("No exact matches. Try increasing your budget or lowering the RAM filter.")
-    for _, p in results.iterrows():
-        with st.container(border=True):
-            left, mid, right = st.columns([1.4,2.2,1])
-            with left:
-                st.markdown(f"### {p.brand} {p.model}")
-                st.caption(f"⭐ {p.rating} · {p.purpose}")
-            with mid:
-                st.write(f"**{p.cpu}** · {p.ram} GB RAM · {p.storage} GB SSD")
-                st.caption(f"{p.gpu} · {p.display} · {p.weight} kg")
-                st.write(p.description)
-            with right:
-                st.markdown(f"### {money(int(p.price))}")
-                st.caption("Illustrative demo price")
-                if st.button("Save", key=f"save_{int(p.id)}", disabled=not bool(st.session_state.get("user"))):
-                    with connect() as con:
-                        con.execute("INSERT OR IGNORE INTO saved(user_id,product_id) VALUES(?,?)", (st.session_state.user["id"], int(p.id)))
-                    st.toast("Saved to your dashboard!")
+    st.title("Shop by need or brand")
+    st.caption("Browse the sample catalogue. Prices are illustrative and may change; verify before buying.")
+    needs = [
+        ("Low budget (under ₹50,000)", [1,2,3,4]),
+        ("High budget", [5,6,7,8]),
+        ("For gaming", [5,6]),
+        ("For study", [1,2,3,7]),
+    ]
+    need_cols = st.columns(3)
+    for i,(label,ids) in enumerate(needs):
+        with need_cols[i % 3]:
+            names = [f"{p['brand']} {p['model']}" for p in PRODUCTS if p["id"] in ids]
+            with st.container(border=True):
+                st.markdown(f"**{label}**")
+                st.caption(" · ".join(names[:3]))
+    st.markdown("### Laptop catalogue")
+    brands = ["All brands"] + sorted({p["brand"] for p in PRODUCTS})
+    c1,c2 = st.columns(2)
+    with c1: chosen_brand = st.selectbox("Brand",brands)
+    with c2: max_price = st.slider("Maximum price",MIN_BUDGET,150000,90000,step=5000,format="₹%d")
+    visible = [p for p in PRODUCTS if (chosen_brand == "All brands" or p["brand"] == chosen_brand) and p["price"] <= max_price]
+    for start_i in range(0,len(visible),2):
+        pair = st.columns(2)
+        for col,p in zip(pair,visible[start_i:start_i+2]):
+            with col:
+                with st.container(border=True):
+                    st.markdown(f"#### {p['brand']} {p['model']}")
+                    st.markdown(f"**Price:** {money(p['price'])}")
+                    st.write(f"**Specs:** {p['cpu']} · {p['ram']} GB RAM · {p['storage']} GB SSD")
+                    st.caption(f"**Graphics:** {p['gpu']} · **Display:** {p['display']}")
+                    st.caption(f"**Use:** {p['purpose']} · ⭐ {p['rating']}")
+                    st.write(p["description"])
+                    if st.button("Save laptop ♡",key=f"shop_save_{p['id']}",disabled=not bool(st.session_state.get("user")),use_container_width=True):
+                        with connect() as con:
+                            con.execute("INSERT OR IGNORE INTO saved(user_id,product_id) VALUES(?,?)",(st.session_state.user["id"],p["id"]))
+                        st.toast("Saved to your dashboard!")
+    if not visible:
+        st.warning("No products match these filters. Increase your maximum price.")
 
 elif page == "Compare":
     st.title("Compare laptops")
