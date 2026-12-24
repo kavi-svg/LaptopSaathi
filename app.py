@@ -14,7 +14,7 @@ from typing import Iterable
 import pandas as pd
 import streamlit as st
 
-from laptop_saathi.rag import answer as rag_answer
+from laptop_saathi.rag import answer as rag_answer, provider_config, ai_is_configured
 
 try:
     from dotenv import load_dotenv
@@ -84,7 +84,7 @@ def recommend(budget: int, purpose: str, min_ram: int = 8) -> pd.DataFrame:
     df["score"] = df.apply(lambda r: (35 if r.purpose_match else 0) + min(r.ram, 32) + min(r.rating, 5) * 8 + min(r.storage, 1024) / 128 - (r.price / max(budget, 1)) * 12, axis=1)
     return df.sort_values(["score", "rating"], ascending=False)
 
-def grounded_answer(question: str) -> str:
+def grounded_answer(question: str, chat_history: list[dict[str, str]] | None = None) -> str:
     documents = [f"{topic}: {body}" for topic, body in KNOWLEDGE]
     for p in PRODUCTS:
         documents.append(
@@ -96,7 +96,7 @@ def grounded_answer(question: str) -> str:
     guide = Path(__file__).parent / "knowledge" / "laptop_buying_guide.md"
     if guide.exists():
         documents.append(guide.read_text(encoding="utf-8"))
-    return rag_answer(question, documents)
+    return rag_answer(question, documents, chat_history=chat_history)
 
 
 def create_user(username: str, password: str) -> tuple[bool, str]:
@@ -255,16 +255,38 @@ elif page == "Compare":
 
 elif page == "Ask Bittu":
     st.title("🐻 Meet Bittu")
-    st.write("Your laptop buddy. Ask about specs, trade-offs or which configuration suits your workload.")
-    st.caption("Bittu retrieves relevant catalogue and buying-guide passages with ChromaDB when available, then uses your configured LLM provider. Without credentials, it falls back to local grounded retrieval.")
-    if "chat" not in st.session_state: st.session_state.chat = []
+    st.write("Your personal AI laptop advisor. Ask in English or Hinglish about laptop specs, budgets, comparisons and your workload.")
+
+    config = provider_config()
+    if ai_is_configured():
+        st.success(f"AI is connected · {config['provider'].title()} · {config['model']}")
+    else:
+        st.warning("Bittu's retrieval mode is available, but the generative AI model is not connected yet. Add a provider API key in Streamlit Cloud → App → Settings → Secrets.")
+    with st.expander("Connect Bittu to Gemini AI (recommended starter setup)"):
+        st.markdown(
+            "1. Create an API key in [Google AI Studio](https://aistudio.google.com/app/apikey). "
+            "2. Open your deployed app's **Manage app → Settings → Secrets**. "
+            "3. Paste the following TOML and replace the placeholder with your own key. "
+            "4. Save and reboot the app. Never paste your key into GitHub or this chat."
+        )
+        st.code('LLM_PROVIDER = "gemini"\nLLM_MODEL = "gemini-2.5-flash"\nLLM_API_KEY = "PASTE_YOUR_PRIVATE_API_KEY_HERE"', language="toml")
+        st.caption("You can also use OpenAI or Anthropic by changing LLM_PROVIDER, LLM_MODEL and LLM_API_KEY in Secrets.")
+    if "chat" not in st.session_state:
+        st.session_state.chat = []
     for item in st.session_state.chat:
-        with st.chat_message(item["role"]): st.markdown(item["content"])
-    question = st.chat_input("E.g. Is 8 GB RAM enough for Python and AI projects?")
+        with st.chat_message(item["role"]):
+            st.markdown(item["content"])
+    question = st.chat_input("Try: I have ₹50,000 for Python, ML and college. What should I look for?")
     if question:
-        st.session_state.chat.append({"role":"user","content":question})
-        answer = grounded_answer(question)
-        st.session_state.chat.append({"role":"assistant","content":answer})
+        history = st.session_state.chat[-8:]
+        st.session_state.chat.append({"role": "user", "content": question})
+        with st.chat_message("assistant"):
+            with st.spinner("Bittu is checking the laptop knowledge base..."):
+                answer = grounded_answer(question, chat_history=history)
+            st.markdown(answer)
+        st.session_state.chat.append({"role": "assistant", "content": answer})
+    if st.session_state.chat and st.button("Clear conversation"):
+        st.session_state.chat = []
         st.rerun()
 
 elif page == "Reviews":
