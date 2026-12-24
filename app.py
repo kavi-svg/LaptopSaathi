@@ -5,6 +5,8 @@ import re
 import sqlite3
 import hashlib
 import secrets
+import smtplib
+from email.message import EmailMessage
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
@@ -56,10 +58,13 @@ def init_db():
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE, salt TEXT, password_hash TEXT, created_at TEXT);
         CREATE TABLE IF NOT EXISTS saved (user_id INTEGER, product_id INTEGER, PRIMARY KEY(user_id, product_id));
         CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY, user_id INTEGER, product_id INTEGER, rating INTEGER, body TEXT, created_at TEXT);
-        CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, user_id INTEGER, product_id INTEGER, target_price INTEGER, active INTEGER DEFAULT 1, created_at TEXT);
+        CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY, user_id INTEGER, product_id INTEGER, target_price INTEGER, active INTEGER DEFAULT 1, created_at TEXT, email TEXT);
         CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, product_id INTEGER, price INTEGER, recorded_at TEXT);
         CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY, user_id INTEGER, message TEXT, seen INTEGER DEFAULT 0, created_at TEXT);
         """)
+        alert_columns = {row["name"] for row in con.execute("PRAGMA table_info(alerts)").fetchall()}
+        if "email" not in alert_columns:
+            con.execute("ALTER TABLE alerts ADD COLUMN email TEXT")
         for p in PRODUCTS:
             exists = con.execute("SELECT 1 FROM price_history WHERE product_id=? LIMIT 1", (p["id"],)).fetchone()
             if not exists:
@@ -119,6 +124,34 @@ def verify_user(username: str, password: str):
 
 def money(value: int) -> str:
     return f"₹{value:,.0f}"
+
+def send_alert_email(recipient: str, product_name: str, target_price: int) -> tuple[bool, str]:
+    host = os.getenv("SMTP_HOST", "").strip()
+    username = os.getenv("SMTP_USERNAME", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "")
+    sender = os.getenv("ALERT_FROM_EMAIL", username).strip()
+    if not host or not sender:
+        return False, "Email service is not configured; your in-app alert is saved."
+    try:
+        message = EmailMessage()
+        message["Subject"] = f"LaptopSaathi price alert created: {product_name}"
+        message["From"] = sender
+        message["To"] = recipient
+        message.set_content(
+            f"Your LaptopSaathi price alert is active for {product_name}. "
+            f"Your target is ₹{target_price:,}. This demo does not poll retailer prices automatically yet."
+        )
+        port = int(os.getenv("SMTP_PORT", "587"))
+        with smtplib.SMTP(host, port, timeout=15) as server:
+            server.starttls()
+            if username and password:
+                server.login(username, password)
+            server.send_message(message)
+        return True, "Confirmation email sent."
+    except Exception as exc:
+        return False, f"Email could not be sent ({exc.__class__.__name__}); your in-app alert is saved."
+
+
 
 st.set_page_config(page_title="LaptopSaathi | Find your fit", page_icon="💻", layout="wide")
 init_db()
@@ -273,12 +306,17 @@ elif page == "Price alerts":
         with st.form("alert_form"):
             name = st.selectbox("Choose a laptop", list(options))
             target = st.number_input("Notify me when the price is at or below (₹)", min_value=MIN_BUDGET, max_value=300000, value=max(MIN_BUDGET, options[name]["price"]-3000), step=500)
+            email_address = st.text_input("Email for confirmation (optional)")
             submitted = st.form_submit_button("Create price alert")
         if submitted:
             with connect() as con:
-                con.execute("INSERT INTO alerts(user_id,product_id,target_price,created_at) VALUES(?,?,?,?)", (st.session_state.user["id"], options[name]["id"], int(target), datetime.now(timezone.utc).isoformat()))
+                con.execute("INSERT INTO alerts(user_id,product_id,target_price,created_at,email) VALUES(?,?,?,?,?)", (st.session_state.user["id"], options[name]["id"], int(target), datetime.now(timezone.utc).isoformat(), email_address.strip() or None))
                 con.execute("INSERT INTO notifications(user_id,message,created_at) VALUES(?,?,?)", (st.session_state.user["id"], f"Price alert created for {name} at {money(int(target))}.", datetime.now(timezone.utc).isoformat()))
-            st.success("Alert saved. Automatic live price checks are not active in this demo.")
+            if email_address.strip():
+                sent, email_message = send_alert_email(email_address.strip(), name, int(target))
+                st.success("In-app alert saved. " + email_message)
+            else:
+                st.success("In-app alert saved. Add an email address and configure SMTP to receive email confirmations. Automatic live price checks are not active in this demo.")
         with connect() as con:
             alerts = con.execute("SELECT a.target_price,a.active,p.brand,p.model FROM alerts a JOIN (SELECT 1 id,'Lenovo' brand,'IdeaPad Slim 3' model UNION SELECT 2,'ASUS','Vivobook Go 15' UNION SELECT 3,'Acer','Aspire Lite' UNION SELECT 4,'HP','15s' UNION SELECT 5,'ASUS','TUF Gaming F15' UNION SELECT 6,'Lenovo','LOQ 15' UNION SELECT 7,'Apple','MacBook Air M2' UNION SELECT 8,'Dell','Inspiron 14') p ON p.id=a.product_id WHERE a.user_id=? ORDER BY a.rowid DESC", (st.session_state.user["id"],)).fetchall()
         for a in alerts: st.write(f"**{a['brand']} {a['model']}** · Target {money(a['target_price'])} · {'Active' if a['active'] else 'Paused'}")
