@@ -175,66 +175,80 @@ except Exception:
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap');
-:root { --ink:#2a1f47; --muted:#625879; --mint:#a8ecd0; --peach:#ffd9ec; --lav:#faf6ff; --purple:#3b2a63; }
-html, body, [class*="css"] { font-family:'Patrick Hand',cursive; color:var(--ink); font-size:18px; }
-.stApp { background:repeating-linear-gradient(#faf6ff 0 31px,#e3d6fb 31px 32px); }
-.block-container { padding-top:1.1rem; max-width:1250px; }
-h1,h2,h3 { font-family:'Patrick Hand',cursive; color:#2a1f47; letter-spacing:0; }
-.hero { background:transparent; border:0; padding:1.2rem .2rem; border-radius:0; }
-.eyebrow { color:#6b3fd4; text-transform:uppercase; letter-spacing:.1em; font-size:.85rem; font-weight:700; }
-.hero h1 { font-size:clamp(2.4rem,5vw,3.6rem); line-height:1.02; margin:.35rem 0; }
-.hero p { color:#4a5068; font-size:1.15rem; max-width:650px; }
-.pill { display:inline-block; background:#fff; border:2px solid #3b2a63; border-radius:12px; padding:.35rem .8rem; font-size:.95rem; font-weight:700; margin:.2rem .2rem .2rem 0; box-shadow:2px 2px 0 #3b2a63; }
-.product-card { background:white; border:2px solid #3b2a63; border-radius:20px 12px 22px 14px; padding:1.1rem; margin-bottom:.7rem; box-shadow:4px 4px 0 #3b2a63; }
-.small-muted { color:#625879; font-size:.95rem; }
-.bittu-wrap { display:flex; align-items:center; gap:16px; padding:12px 16px; margin:8px 0 18px; border:2px solid #3b2a63; border-radius:12px 8px 14px 10px; background:#ffd9ec; box-shadow:3px 4px 0 #3b2a63; max-width:650px; transform:rotate(-.5deg); }
-.bittu-bot { width:82px; height:76px; flex:0 0 82px; position:relative; border-radius:25px 25px 22px 22px; background:#d9c8ff; border:3px solid #3b2a63; box-shadow:inset -7px -7px 0 #b9a5ee; }
-.bittu-bot:before { content:""; position:absolute; width:4px; height:13px; background:#3b2a63; left:37px; top:-15px; border-radius:4px; }
-.bittu-bot:after { content:""; position:absolute; width:12px; height:12px; background:#ff8fab; border:3px solid #fff; border-radius:50%; left:31px; top:-25px; box-shadow:0 0 12px #ff8fab; }
-.bot-eye { position:absolute; top:25px; width:12px; height:15px; border-radius:50%; background:#3b2a63; box-shadow:0 0 8px #fff; }
-.bot-eye.left { left:19px; } .bot-eye.right { right:19px; }
-.bot-mouth { position:absolute; left:31px; bottom:14px; width:18px; height:7px; border-bottom:3px solid #3b2a63; border-radius:0 0 12px 12px; }
-.bot-ear { position:absolute; top:27px; width:8px; height:20px; background:#b9a5ee; border:2px solid #3b2a63; border-radius:6px; }
-.bot-ear.left { left:-9px; } .bot-ear.right { right:-9px; }
-.bittu-copy strong { font-size:1.2rem; color:#2a1f47; } .bittu-copy span { color:#4a5068; font-size:1rem; }
-div[data-testid="stButton"]>button { background:#a8ecd0; color:#3b2a63; border:2px solid #3b2a63; border-radius:18px 12px 18px 12px; box-shadow:2px 2px 0 #3b2a63; font-family:'Patrick Hand',cursive; font-size:1rem; }
-div[data-testid="stTextInput"] input, div[data-testid="stSelectbox"]>div, div[data-testid="stNumberInput"] input { border:2px dashed #3b2a63; border-radius:10px; background:#fff; }
-div[data-testid="stMetric"] { background:#fff; border:2px solid #3b2a63; border-radius:16px; box-shadow:3px 3px 0 #3b2a63; }
-div[data-testid="stVerticalBlockBorderWrapper"] { border-color:#3b2a63!important; border-radius:18px!important; box-shadow:3px 3px 0 #3b2a63; background:#fff; }
-
-div[data-testid="stMetric"] { background:white; border:1px solid #e8edf1; padding:1rem; border-radius:16px; }
-.stButton>button { border-radius:12px; font-weight:700; border:1px solid #dbe4e8; }
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+:root { --green:#0c831f; --green-dark:#086319; --yellow:#f8cb46; --ink:#202020; --muted:#666; --line:#eeeeee; }
+html, body, [class*="css"] { font-family:'Inter',sans-serif; color:var(--ink); }
+.stApp { background:#f7f8fa; }
+.block-container { max-width:1320px; padding-top:1rem; padding-bottom:3rem; }
+h1,h2,h3,h4 { color:#202020; font-family:'Inter',sans-serif; letter-spacing:-.035em; }
+h1 { font-weight:900; } h2,h3 { font-weight:800; }
+[data-testid="stSidebar"] { display:none; }
+header[data-testid="stHeader"] { background:transparent; }
+.top-brand { font-size:1.65rem; font-weight:900; letter-spacing:-1.2px; color:#0c831f; }
+.top-brand span { color:#202020; }
+.delivery-chip { background:#fff7d8; border-radius:12px; padding:9px 12px; font-size:.82rem; color:#303030; font-weight:700; }
+.hero { background:#f8cb46; border-radius:24px; padding:2rem 2.2rem; margin:1rem 0 1.3rem; border:0; position:relative; overflow:hidden; }
+.hero h1 { font-size:clamp(2rem,4vw,3.3rem); line-height:1.06; margin:.4rem 0; max-width:680px; }
+.hero p { color:#3b3422; font-size:1.02rem; max-width:620px; }
+.eyebrow { font-size:.75rem; text-transform:uppercase; letter-spacing:.12em; font-weight:800; color:#5b4700; }
+.pill { display:inline-block; background:#fff; color:#303030; border:1px solid #eadb9b; border-radius:8px; padding:.45rem .7rem; font-size:.78rem; font-weight:700; margin:.2rem .25rem .2rem 0; }
+.product-card { background:#fff; border:1px solid #eee; border-radius:14px; padding:1rem; margin-bottom:.7rem; box-shadow:0 2px 8px #00000008; }
+.small-muted { color:#666; font-size:.88rem; }
+.bittu-wrap { display:flex; align-items:center; gap:12px; padding:10px 14px; margin:8px 0 14px; border:1px solid #e7e7e7; border-radius:14px; background:#fff; max-width:570px; box-shadow:0 2px 8px #00000008; }
+.bittu-bot { width:64px; height:60px; flex:0 0 64px; position:relative; border-radius:19px; background:#d8f4dc; border:2px solid #0c831f; box-shadow:inset -5px -5px 0 #b7e7bf; }
+.bittu-bot:before { content:""; position:absolute; width:3px; height:10px; background:#0c831f; left:29px; top:-12px; border-radius:4px; }
+.bittu-bot:after { content:""; position:absolute; width:9px; height:9px; background:#f8cb46; border:2px solid white; border-radius:50%; left:25px; top:-20px; }
+.bot-eye { position:absolute; top:19px; width:9px; height:11px; border-radius:50%; background:#174b25; }
+.bot-eye.left { left:14px; } .bot-eye.right { right:14px; }
+.bot-mouth { position:absolute; left:24px; bottom:10px; width:15px; height:6px; border-bottom:2px solid #174b25; border-radius:0 0 12px 12px; }
+.bot-ear { position:absolute; top:21px; width:7px; height:16px; background:#b7e7bf; border:1px solid #0c831f; border-radius:5px; }
+.bot-ear.left { left:-7px; } .bot-ear.right { right:-7px; }
+.bittu-copy strong { font-size:1rem; color:#202020; } .bittu-copy span { color:#666; font-size:.85rem; }
+div[data-testid="stButton"]>button, .stFormSubmitButton>button { background:#0c831f; color:#fff; border:1px solid #0c831f; border-radius:9px; font-weight:700; min-height:2.55rem; }
+div[data-testid="stButton"]>button:hover, .stFormSubmitButton>button:hover { background:#086319; color:white; border-color:#086319; }
+div[data-testid="stTextInput"] input, div[data-testid="stSelectbox"]>div, div[data-testid="stNumberInput"] input { border:1px solid #dedede; border-radius:10px; background:#fff; }
+div[data-testid="stVerticalBlockBorderWrapper"] { border-color:#eaeaea!important; border-radius:14px!important; background:#fff; box-shadow:0 2px 8px #00000008; }
+div[data-testid="stMetric"] { background:#fff; border:1px solid #eee; padding:1rem; border-radius:14px; }
+div[role="radiogroup"] { gap:.35rem; }
+div[role="radiogroup"] label { background:white; border:1px solid #eee; border-radius:9px; padding:.45rem .8rem; font-weight:700; }
+div[role="radiogroup"] label[data-checked="true"] { background:#e8f6eb; border-color:#0c831f; color:#086319; }
+[data-testid="stTabs"] button { font-weight:700; }
+hr { border-color:#ededed; }
 </style>
 """, unsafe_allow_html=True)
 
-with st.sidebar:
-    st.markdown("## 💻 LaptopSaathi")
-    st.caption("Your friendly laptop decision companion")
-    page = st.radio("Explore", ["Home", "Shop", "Compare", "Ask Bittu", "Reviews", "Price alerts", "My dashboard"], label_visibility="collapsed")
-    st.divider()
-    user = st.session_state.get("user")
+# Blinkit-inspired compact storefront header and navigation
+h1c,h2c,h3c,h4c = st.columns([1.15,1.05,3.2,1.0])
+with h1c:
+    st.markdown('<div class="top-brand">Laptop<span>Saathi</span></div>',unsafe_allow_html=True)
+with h2c:
+    st.markdown('<div class="delivery-chip">⚡ QUICK PICKS<br><span style="font-weight:500">Smart laptop discovery</span></div>',unsafe_allow_html=True)
+with h3c:
+    st.text_input("Search laptops",placeholder="Search by brand, model or use (e.g. coding, gaming)…",key="global_search",label_visibility="collapsed")
+with h4c:
+    user=st.session_state.get("user")
     if user:
-        st.success(f"Signed in as **{user.get('email') or user['username']}**")
-        if st.button("Sign out", use_container_width=True):
-            if user.get("provider") == "google":
-                st.logout()
-            st.session_state.pop("user", None)
+        st.caption("👤 "+(user.get("email") or user["username"])[:18])
+        if st.button("Sign out",key="header_signout",use_container_width=True):
+            if user.get("provider")=="google": st.logout()
+            st.session_state.pop("user",None)
             st.rerun()
     else:
-        st.caption("Sign in to save products, reviews and alerts.")
         try:
-            google_auth_ready = all(st.secrets.get("auth", {}).get(k) for k in ("client_id", "client_secret", "redirect_uri", "cookie_secret", "server_metadata_url"))
+            google_auth_ready=all(st.secrets.get("auth",{}).get(k) for k in ("client_id","client_secret","redirect_uri","cookie_secret","server_metadata_url"))
         except Exception:
-            google_auth_ready = False
+            google_auth_ready=False
         if google_auth_ready:
-            if st.button("Continue with Google", use_container_width=True):
-                st.login()
+            if st.button("Login",key="header_login",use_container_width=True): st.login()
         else:
-            st.caption("Google sign-in will appear after OAuth setup.")
+            st.caption("Guest mode")
+st.markdown("<div style='height:1px;background:#ececec;margin:12px 0'></div>",unsafe_allow_html=True)
+page=st.radio("Main navigation",["Home","Shop","Compare","Ask Bittu","Reviews","Price alerts","My dashboard"],horizontal=True,label_visibility="collapsed",key="main_navigation")
+st.markdown("<div style='height:1px;background:#ececec;margin:10px 0 18px'></div>",unsafe_allow_html=True)
 
 if page == "Home":
-    st.markdown("""<div class="hero"><div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap"><svg class="bittu-bot" style="overflow:visible;width:96px;height:100px;flex:0 0 96px" viewBox="0 0 96 110" role="img" aria-label="Bittu helper robot"><path d="M48 18V6" stroke="#3b2a63" stroke-width="3"/><circle cx="48" cy="6" r="4" fill="#ff8fab"/><rect x="10" y="18" width="76" height="54" rx="22" fill="#d9c8ff" stroke="#3b2a63" stroke-width="3"/><rect x="21" y="29" width="54" height="32" rx="14" fill="#fff" stroke="#3b2a63" stroke-width="2"/><circle cx="36" cy="43" r="5" fill="#3b2a63"/><circle cx="60" cy="43" r="5" fill="#3b2a63"/><path d="M41 52q7 6 14 0" fill="none" stroke="#3b2a63" stroke-width="2.5" stroke-linecap="round"/><rect x="28" y="76" width="40" height="28" rx="12" fill="#ffd9ec" stroke="#3b2a63" stroke-width="3"/></svg><div class="bittu-wrap" style="flex:1"><div class="bittu-copy"><strong>Hi! I'm Bittu.</strong><br><span>Tell me 3 things and I'll find your laptop ✎</span></div></div></div><h1>Find the right laptop for your course.</h1><p>Answer 3 questions. Get 3 picks with simple reasons and honest trade-offs.</p><span class="pill">✦ Personalised picks</span><span class="pill">↔ Easy comparisons</span><span class="pill">◷ Price watch</span></div>""", unsafe_allow_html=True)
+    st.markdown("""<div class="hero"><div class="eyebrow">LAPTOP SHOPPING, MADE SIMPLE</div><h1>Find your next laptop.<br>Without the tech headache.</h1><p>Tell us what you need. Bittu will shortlist laptops that fit your budget, course and everyday work.</p><span class="pill">✓ Picks for your budget</span><span class="pill">✓ Honest pros & cons</span><span class="pill">✓ Easy comparisons</span></div>""", unsafe_allow_html=True)
+    st.markdown("""<div class="bittu-wrap"><div class="bittu-bot"><i class="bot-ear left"></i><i class="bot-ear right"></i><i class="bot-eye left"></i><i class="bot-eye right"></i><i class="bot-mouth"></i></div><div class="bittu-copy"><strong>Hey, I'm Bittu 👋</strong><br><span>Pick your course, budget and usage. I'll do the laptop homework for you.</span></div></div>""",unsafe_allow_html=True)
     st.markdown("### Let's find your laptop")
     with st.form("bittu_finder"):
         course = st.selectbox("Your course", ["B.Tech CSE / Programming", "AI / Data Science", "BCA / MCA", "Other Engineering", "Gaming", "Video editing", "Graphic / UI design", "Animation / 3D", "Architecture / CAD", "Commerce / CA", "MBA", "Medical", "Law", "Arts / Humanities", "School student", "Content creation", "Office work", "Other"])
@@ -296,7 +310,8 @@ if page == "Home":
     st.info("Demo catalogue only: prices and ratings are illustrative, not live retailer offers. Please verify the exact model and current price with the seller.")
 
 elif page == "Shop":
-    st.title("Shop by need or brand")
+    st.markdown("## Shop laptops")
+    st.caption("Explore popular picks, compare specs and find the right fit.")
     st.caption("Browse the sample catalogue. Prices are illustrative and may change; verify before buying.")
     needs = [
         ("Low budget (under ₹50,000)", [1,2,3,4]),
@@ -316,7 +331,8 @@ elif page == "Shop":
     c1,c2 = st.columns(2)
     with c1: chosen_brand = st.selectbox("Brand",brands)
     with c2: max_price = st.slider("Maximum price",MIN_BUDGET,150000,90000,step=5000,format="₹%d")
-    visible = [p for p in PRODUCTS if (chosen_brand == "All brands" or p["brand"] == chosen_brand) and p["price"] <= max_price]
+    query=st.session_state.get("global_search","").strip().lower()
+    visible = [p for p in PRODUCTS if (chosen_brand == "All brands" or p["brand"] == chosen_brand) and p["price"] <= max_price and (not query or query in " ".join([p["brand"],p["model"],p["cpu"],p["gpu"],p["purpose"],p["description"]]).lower())]
     for start_i in range(0,len(visible),2):
         pair = st.columns(2)
         for col,p in zip(pair,visible[start_i:start_i+2]):
